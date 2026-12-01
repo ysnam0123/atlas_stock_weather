@@ -4,8 +4,8 @@ import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useDeleteTrade, useTrades } from "@/features/ai/use-ai";
 import { SectionTitle } from "@/shared/ui/section-title";
-import { displayName, money } from "@/features/my/format";
-import { CARD } from "@/shared/ui/card";
+import { displayName, money } from "@/shared/lib/format";
+import { PANEL } from "@/shared/ui/panel";
 import { TradeSheet } from "./trade-sheet";
 
 /** 기록: 내 매매 기록 (샀음·팔았음). AI 대결의 "나" 성적이 여기서 나온다 */
@@ -23,7 +23,7 @@ export function RecordsScreen() {
 
   return (
     <div className="space-y-4 pt-2 lg:space-y-5 lg:p-5 lg:pl-0">
-      <div className={`${CARD} flex flex-wrap items-center justify-between gap-3 lg:p-8`}>
+      <div className={`${PANEL} flex flex-wrap items-center justify-between gap-3 lg:p-8`}>
         <div>
           <h1 className="text-[24px] font-semibold tracking-[-0.02em]">기록</h1>
           <p className="mt-1 text-[14px] text-text-secondary">
@@ -40,7 +40,7 @@ export function RecordsScreen() {
         </button>
       </div>
 
-      <section aria-labelledby="trades-title" className={CARD}>
+      <section aria-labelledby="trades-title" className={PANEL}>
         <SectionTitle
           id="trades-title"
           aside={realizedText ? `실현 손익 ${realizedText}` : undefined}

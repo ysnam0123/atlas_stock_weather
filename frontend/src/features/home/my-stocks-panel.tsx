@@ -4,12 +4,14 @@ import type { AiSignal, MyHolding, MyResponse, MyWatchItem } from "@atlas/contra
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { changeText, displayName, money, stopStatus, summaryLine } from "@/features/my/format";
-import { type PriceView, priceView, useQuotes } from "@/features/quotes/use-quotes";
+import { displayName } from "@/shared/lib/format";
+import { stopStatus, summaryLine } from "@/features/my/format";
+import { type PriceView, priceView, useQuotes } from "@/shared/hooks/use-quotes";
 import { inView, type MarketView } from "@/shared/store/market-view";
 import { ConditionDots } from "@/shared/ui/condition-dots";
 import { Panel } from "@/shared/ui/panel";
 import { PriceRuler } from "@/shared/ui/price-ruler";
+import { PriceBlock, StockTitle } from "@/shared/ui/stock-parts";
 import { TextTabs } from "@/shared/ui/text-tabs";
 
 type Tab = "mine" | "watch";
@@ -17,8 +19,6 @@ const TABS = [
   { value: "mine", label: "내 종목" },
   { value: "watch", label: "관심 종목" },
 ] as const;
-
-const signedMoney = (n: number, h: MyHolding) => `${n >= 0 ? "+" : "−"}${money(Math.abs(n), h.market)}`;
 
 /**
  * 내 종목 | 관심 종목. 보유는 가격 자(손절·평단·목표·지금), 관심은 AI 매수 규칙 조건을 몇 개 통과했는지.
@@ -111,33 +111,14 @@ function Empty({ text }: { text: string }) {
 
 const ROW = "border-t border-border py-4 first:border-t-0";
 
-function NameBlock({ symbol, name, meta }: { symbol: string; name: string; meta: string }) {
-  return (
-    <div className="min-w-0">
-      <Link href={`/stocks/${encodeURIComponent(symbol)}`} className="block truncate text-[16px] font-semibold hover:underline">
-        {name}
-      </Link>
-      <span className="text-[13px] text-text-muted">{meta}</span>
-    </div>
-  );
-}
-
 function HoldingRow({ h, view, selling }: { h: MyHolding; view: PriceView; selling: boolean }) {
-  const pnl = view.price != null ? (view.price - h.avgCost) * h.shares : null;
-  const change = changeText(view.price != null ? (view.price / h.avgCost - 1) * 100 : null);
+  const pnl = view.price != null ? { pct: (view.price / h.avgCost - 1) * 100, amount: (view.price - h.avgCost) * h.shares } : null;
   const status = stopStatus(h);
   return (
     <li className={ROW}>
       <div className="flex justify-between gap-3">
-        <NameBlock symbol={h.symbol} name={displayName(h)} meta={`${h.symbol}, ${h.shares}주`} />
-        <div className="shrink-0 text-right tabular-nums">
-          <div className="text-[16px] font-semibold">{view.price != null ? money(view.price, h.market) : "—"}</div>
-          {change && pnl != null && (
-            <div className={`text-[12px] ${change.tone}`}>
-              {change.text} {signedMoney(pnl, h)}
-            </div>
-          )}
-        </div>
+        <StockTitle symbol={h.symbol} name={displayName(h)} meta={`${h.symbol}, ${h.shares}주`} />
+        <PriceBlock view={view} pnl={pnl} />
       </div>
       {selling ? (
         <p className="mt-2 text-[14px] font-medium text-primary-text">AI 규칙이 파는 자리라고 봐요</p>
@@ -163,8 +144,8 @@ function WatchRow({ w, view }: { w: MyWatchItem; view: PriceView }) {
   return (
     <li className={ROW}>
       <div className="flex items-center justify-between gap-3">
-        <NameBlock symbol={w.symbol} name={displayName(w)} meta={w.symbol} />
-        <span className="shrink-0 text-[16px] font-semibold tabular-nums">{view.price != null ? money(view.price, w.market) : "—"}</span>
+        <StockTitle symbol={w.symbol} name={displayName(w)} />
+        <PriceBlock view={view} />
       </div>
       <div className="mt-2 flex items-center justify-between gap-3">
         <span className="text-[13px] leading-snug text-text-secondary">

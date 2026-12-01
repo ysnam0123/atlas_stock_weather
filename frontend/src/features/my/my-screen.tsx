@@ -5,9 +5,11 @@ import { ChevronRight, Newspaper, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { SectionTitle } from "@/shared/ui/section-title";
-import { type PriceView, priceView, useQuotes } from "@/features/quotes/use-quotes";
-import { CARD } from "@/shared/ui/card";
-import { changeText, displayName, money, STOP_TONE_CLASS, stopStatus } from "./format";
+import { type PriceView, priceView, useQuotes } from "@/shared/hooks/use-quotes";
+import { PANEL } from "@/shared/ui/panel";
+import { displayName, money } from "@/shared/lib/format";
+import { PriceBlock } from "@/shared/ui/stock-parts";
+import { STOP_TONE_CLASS, stopStatus } from "./format";
 import { HoldingSheet, type SheetTarget } from "./holding-sheet";
 import { type InfoTarget, StockInfoSheet } from "./stock-info-sheet";
 import { useMy, useRemoveWatch } from "./use-my";
@@ -21,7 +23,7 @@ export function MyScreen() {
 
   return (
     <div className="space-y-4 pt-2 lg:space-y-5 lg:p-5 lg:pl-0">
-      <div className={`${CARD} flex items-center justify-between gap-3 lg:p-8`}>
+      <div className={`${PANEL} flex items-center justify-between gap-3 lg:p-8`}>
         <div>
           <h1 className="text-[24px] font-semibold tracking-[-0.02em]">내 종목</h1>
           <p className="mt-1 text-[14px] text-text-secondary">가격은 토스증권 실시간이에요. 손절 판단은 정규장 종가로 해요.</p>
@@ -36,9 +38,9 @@ export function MyScreen() {
       </div>
 
       {isPending ? (
-        <div className={`${CARD} h-60 motion-safe:animate-pulse`} aria-busy="true" aria-label="불러오는 중" />
+        <div className={`${PANEL} h-60 motion-safe:animate-pulse`} aria-busy="true" aria-label="불러오는 중" />
       ) : isError ? (
-        <div className={CARD}>
+        <div className={PANEL}>
           <p className="text-[15px] text-text-secondary">내 종목을 불러오지 못했어요.</p>
           <button type="button" onClick={() => refetch()} className="pressable mt-3 min-h-11 rounded-full bg-surface px-5 text-[15px]">
             다시 시도
@@ -46,7 +48,7 @@ export function MyScreen() {
         </div>
       ) : (
         <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-start lg:gap-5 lg:space-y-0">
-          <section aria-labelledby="holdings-title" className={CARD}>
+          <section aria-labelledby="holdings-title" className={PANEL}>
             <SectionTitle id="holdings-title" aside={`${data.holdings.length}종목`}>
               보유
             </SectionTitle>
@@ -63,7 +65,7 @@ export function MyScreen() {
             )}
           </section>
 
-          <section aria-labelledby="watch-title" className={CARD}>
+          <section aria-labelledby="watch-title" className={PANEL}>
             <SectionTitle id="watch-title" aside={`${data.watchlist.length}종목`}>
               관심
             </SectionTitle>
@@ -94,26 +96,11 @@ function InfoButton({ label, onClick }: { label: string; onClick: () => void }) 
       type="button"
       onClick={onClick}
       aria-label={`${label} 소식`}
-      title="뉴스·공시, 분기 실적, 의원 거래"
+      title="종목 소식: 공시, 분기 실적, 내부자·의원 거래"
       className="pressable grid size-11 shrink-0 place-items-center rounded-full text-text-muted hover:bg-surface hover:text-text"
     >
       <Newspaper size={18} aria-hidden />
     </button>
-  );
-}
-
-function PriceCell({ view }: { view: PriceView }) {
-  const change = changeText(view.changePct);
-  return (
-    <span className="shrink-0 text-right">
-      <span className="block text-[16px] tabular-nums">{view.price != null ? money(view.price, view.market) : "—"}</span>
-      {change ? (
-        <span className={`block text-[13px] tabular-nums ${change.tone}`}>{change.text}</span>
-      ) : (
-        <span className="block text-[13px] text-text-muted">{view.price == null ? "가격 받는 중" : ""}</span>
-      )}
-      <span className="block text-[11px] text-text-muted">{view.note}</span>
-    </span>
   );
 }
 
@@ -134,7 +121,7 @@ function HoldingRow({ h, view, onOpen, onInfo }: { h: MyHolding; view: PriceView
             <span className={`rounded-full px-2 py-0.5 text-[12px] ${STOP_TONE_CLASS[status.tone]}`}>{status.text}</span>
           </span>
         </span>
-        <PriceCell view={view} />
+        <PriceBlock view={view} showNote />
         <ChevronRight size={18} className="shrink-0 text-text-muted" aria-hidden />
       </button>
       <InfoButton label={displayName(h)} onClick={onInfo} />
@@ -155,7 +142,7 @@ function WatchRow({ w, view, onBuy, onInfo }: { w: MyWatchItem; view: PriceView;
           보유로 옮기기
         </button>
       </span>
-      <PriceCell view={view} />
+      <PriceBlock view={view} showNote />
       <InfoButton label={displayName(w)} onClick={onInfo} />
       <button
         type="button"

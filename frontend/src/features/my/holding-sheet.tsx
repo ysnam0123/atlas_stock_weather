@@ -4,7 +4,8 @@ import type { Market, MyHolding, StopMethod } from "@atlas/contracts";
 import { useDeferredValue, useId, useState } from "react";
 import { Term } from "@/features/learn/term";
 import { Sheet } from "@/shared/ui/sheet";
-import { displayName, money, STOP_METHOD_LABEL, unitLabel } from "./format";
+import { displayName, money, unitLabel } from "@/shared/lib/format";
+import { STOP_METHOD_LABEL } from "./format";
 import { useRemoveHolding, useSaveHolding, useStopOptions } from "./use-my";
 
 export interface SheetTarget {

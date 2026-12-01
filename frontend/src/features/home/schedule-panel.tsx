@@ -1,5 +1,5 @@
 import type { HomeResponse } from "@atlas/contracts";
-import { displayName } from "@/features/my/format";
+import { displayName } from "@/shared/lib/format";
 import { formatKstRelative, tradeDay } from "@/shared/lib/time";
 import { Panel } from "@/shared/ui/panel";
 import { daysUntil } from "./actions";
@@ -38,7 +38,7 @@ export function SchedulePanel({ home, now }: { home: HomeResponse; now: Date }) 
             <li key={n.id} className={row}>
               <p className="text-[12px] text-text-muted">
                 {displayName(n)}, {formatKstRelative(new Date(n.publishedAt), now)}
-                {n.kind === "sec" && ", SEC 공시"}
+                {n.kind === "sec" ? ", SEC 공시" : n.kind === "dart" ? ", DART 공시" : n.kind === "insider" ? ", 임원·주요주주" : ""}
               </p>
               <a href={n.url} target="_blank" rel="noreferrer" className="mt-0.5 block text-[15px] leading-normal hover:text-primary-text">
                 {n.title}

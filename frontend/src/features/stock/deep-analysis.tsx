@@ -14,7 +14,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { usd } from "@/features/my/format";
+import { usd } from "@/shared/lib/format";
 import { api } from "@/shared/api/client";
 import { formatKstDateTime } from "@/shared/lib/time";
 

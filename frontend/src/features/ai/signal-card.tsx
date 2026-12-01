@@ -1,7 +1,7 @@
 import type { AiSignal } from "@atlas/contracts";
 import { Check, ChevronDown, X } from "lucide-react";
 import Link from "next/link";
-import { displayName, usd } from "@/features/my/format";
+import { displayName, usd } from "@/shared/lib/format";
 
 const BADGE: Record<string, { text: string; className: string }> = {
   "buy:planned": { text: "조건부 주문", className: "bg-primary text-white" },

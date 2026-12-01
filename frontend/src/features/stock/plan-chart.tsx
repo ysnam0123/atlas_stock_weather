@@ -12,7 +12,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
-import { money } from "@/features/my/format";
+import { money } from "@/shared/lib/format";
 
 export interface PlanLine {
   key: string;

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { HoldingSheet, type SheetTarget } from "@/features/my/holding-sheet";
 import { useAddWatch, useSymbolSearch } from "@/features/my/use-my";
-import { CARD } from "@/shared/ui/card";
+import { PANEL } from "@/shared/ui/panel";
 
 /** 티커·영문명·한글명·별칭 검색 (docs/frontend.md "검색"). 결과에서 바로 관심 추가 또는 보유 입력 */
 export function SearchScreen() {
@@ -17,7 +17,7 @@ export function SearchScreen() {
 
   return (
     <div className="space-y-4 pt-2 lg:space-y-5 lg:p-5 lg:pl-0">
-      <div className={`${CARD} lg:p-8`}>
+      <div className={`${PANEL} lg:p-8`}>
         <h1 className="text-[24px] font-semibold tracking-[-0.02em]">종목 검색</h1>
         <label className="relative mt-4 block">
           <span className="sr-only">티커, 영문명, 한글명</span>
@@ -35,7 +35,7 @@ export function SearchScreen() {
       </div>
 
       {q.trim() && (
-        <div className={CARD}>
+        <div className={PANEL}>
           {results.isError ? (
             <p className="text-[15px] text-text-secondary">검색하지 못했어요. 서버가 켜져 있는지 확인해 주세요.</p>
           ) : results.data && results.data.length === 0 ? (

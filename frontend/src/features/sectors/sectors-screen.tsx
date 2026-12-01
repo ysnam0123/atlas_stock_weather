@@ -9,7 +9,7 @@ import { sectorMeta } from "@/features/market/sectors";
 import { UptrendChart } from "@/features/market/uptrend-chart";
 import { Term } from "@/features/learn/term";
 import { tradeDay } from "@/shared/lib/time";
-import { CARD } from "@/shared/ui/card";
+import { PANEL } from "@/shared/ui/panel";
 import { useSectors } from "./use-sectors";
 
 const PHASES: { key: SectorPhase; title: string; note: string }[] = [
@@ -43,7 +43,7 @@ export function SectorsScreen() {
 
   return (
     <div className="space-y-4 pt-2 lg:space-y-5 lg:p-5 lg:pl-0">
-      <div className={`${CARD} lg:p-8`}>
+      <div className={`${PANEL} lg:p-8`}>
         <h1 className="text-[24px] font-semibold tracking-[-0.02em]">섹터 지도</h1>
         <p className="mt-1 max-w-2xl text-[14px] leading-[1.55] text-text-secondary">
           11개 <Term id="sector">섹터</Term>를 섹터 안 종목 중 <Term id="uptrend">상승추세</Term>인 비율로 줄 세웠어요. 비율이 높고 오르는
@@ -53,22 +53,22 @@ export function SectorsScreen() {
       </div>
 
       {isPending ? (
-        <div className={`${CARD} h-80 motion-safe:animate-pulse`} aria-busy="true" />
+        <div className={`${PANEL} h-80 motion-safe:animate-pulse`} aria-busy="true" />
       ) : isError ? (
-        <div className={CARD}>
+        <div className={PANEL}>
           <p className="text-[15px] text-text-muted">섹터 데이터 없음</p>
           <button type="button" onClick={() => refetch()} className="pressable mt-3 min-h-11 rounded-full bg-surface px-4 text-[15px]">
             다시 시도
           </button>
         </div>
       ) : !data.sectors.length ? (
-        <div className={CARD}>
+        <div className={PANEL}>
           <p className="text-[15px] text-text-secondary">아직 섹터 기록이 없어요. 시장 날씨 수집이 한 번 돌면 채워져요.</p>
         </div>
       ) : (
         <>
           <PhaseBoard data={data} />
-          <div className={`${CARD} lg:p-8`}>
+          <div className={`${PANEL} lg:p-8`}>
             <SectionTitle id="sector-table-title" aside="누르면 1년 흐름">
               전체 순위
             </SectionTitle>
@@ -83,7 +83,7 @@ export function SectorsScreen() {
 function PhaseBoard({ data }: { data: SectorsResponse }) {
   const allFalling = data.sectors.every((s) => (s.change1m ?? 0) < 0);
   return (
-    <div className={`${CARD} lg:p-8`}>
+    <div className={`${PANEL} lg:p-8`}>
       <SectionTitle id="phase-title" aside="높낮이: 11개 섹터 가운데값, 방향: 최근 1개월">
         지금 국면
       </SectionTitle>

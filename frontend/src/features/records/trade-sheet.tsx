@@ -3,7 +3,7 @@
 import type { SymbolHit } from "@atlas/contracts";
 import { useState } from "react";
 import { useAddTrade } from "@/features/ai/use-ai";
-import { displayName, unitLabel } from "@/features/my/format";
+import { displayName, unitLabel } from "@/shared/lib/format";
 import { useMy, useSymbolSearch } from "@/features/my/use-my";
 import { Sheet } from "@/shared/ui/sheet";
 

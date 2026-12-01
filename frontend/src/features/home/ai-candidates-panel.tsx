@@ -5,10 +5,11 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { buyCandidates } from "@/features/ai/signals";
 import { CONDITION } from "@/features/market/format";
-import { displayName, money } from "@/features/my/format";
-import { priceView, useQuotes } from "@/features/quotes/use-quotes";
+import { displayName, money } from "@/shared/lib/format";
+import { priceView, useQuotes } from "@/shared/hooks/use-quotes";
 import { Panel } from "@/shared/ui/panel";
 import { PriceRuler } from "@/shared/ui/price-ruler";
+import { PriceBlock, StockTitle } from "@/shared/ui/stock-parts";
 
 const SHOW = 4;
 
@@ -53,15 +54,8 @@ export function AiCandidatesPanel({
             return (
               <li key={s.symbol} className="border-t border-border py-4 first:border-t-0">
                 <div className="flex justify-between gap-3">
-                  <div className="min-w-0">
-                    <Link href={`/stocks/${encodeURIComponent(s.symbol)}`} className="text-[16px] font-semibold hover:underline">
-                      {displayName(s)}
-                    </Link>{" "}
-                    <span className="text-[13px] text-text-muted">
-                      {s.symbol}, {versions.join("·")} 규칙
-                    </span>
-                  </div>
-                  <span className="shrink-0 text-[16px] font-semibold tabular-nums">{view.price != null ? money(view.price, "us") : "—"}</span>
+                  <StockTitle symbol={s.symbol} name={displayName(s)} meta={`${s.symbol}, ${versions.join("·")} 규칙`} />
+                  <PriceBlock view={view} />
                 </div>
                 <p className="mt-1 text-[13px] leading-snug text-text-secondary">
                   {s.verdict === "buy"

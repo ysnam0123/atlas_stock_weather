@@ -5,10 +5,10 @@ import { Play, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { SectionTitle } from "@/shared/ui/section-title";
-import { changeText, displayName, usd } from "@/features/my/format";
+import { changeText, displayName, usd } from "@/shared/lib/format";
 import { useMy } from "@/features/my/use-my";
 import { formatKstDateTime } from "@/shared/lib/time";
-import { CARD } from "@/shared/ui/card";
+import { PANEL } from "@/shared/ui/panel";
 import { Sheet } from "@/shared/ui/sheet";
 import { DuelChart } from "./duel-chart";
 import { SignalTabs } from "./signal-tabs";
@@ -38,7 +38,7 @@ export function AiScreen() {
 
   return (
     <div className="space-y-4 pt-2 lg:space-y-5 lg:p-5 lg:pl-0">
-      <div className={`${CARD} lg:p-8`}>
+      <div className={`${PANEL} lg:p-8`}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
             <h1 className="text-[24px] font-semibold tracking-[-0.02em]">AI 대결</h1>
@@ -80,16 +80,16 @@ export function AiScreen() {
       </div>
 
       {isPending ? (
-        <div className={`${CARD} h-60 motion-safe:animate-pulse`} aria-busy="true" />
+        <div className={`${PANEL} h-60 motion-safe:animate-pulse`} aria-busy="true" />
       ) : isError ? (
-        <div className={CARD}>
+        <div className={PANEL}>
           <p className="text-[15px] text-text-secondary">AI 대결 데이터를 불러오지 못했어요.</p>
           <button type="button" onClick={() => refetch()} className="pressable mt-3 min-h-11 rounded-full bg-surface px-5">
             다시 시도
           </button>
         </div>
       ) : !data.accounts.length ? (
-        <div className={CARD}>
+        <div className={PANEL}>
           <SectionTitle id="start-title">AI 계좌 열기</SectionTitle>
           <p className="mt-2 text-[15px] leading-[1.5] text-text-secondary">
             AI v1·v2에게 같은 시작 자금을 주면 대결이 시작돼요. 내 총 투자금과 같게 두면 비교가 공정해요.
@@ -119,13 +119,13 @@ function Duel({ data }: { data: AiDuelResponse }) {
     <div className="space-y-4 lg:space-y-5">
       {/* 위: 성적과 수익률 곡선 */}
       <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
-        <section aria-labelledby="score-title" className={CARD}>
+        <section aria-labelledby="score-title" className={PANEL}>
           <SectionTitle id="score-title" aside={data.benchmarkPct != null ? `S&P 500 ${pct(data.benchmarkPct)}` : undefined}>
             성적
           </SectionTitle>
           <Scoreboard accounts={data.accounts} me={data.me} capital={data.capital} />
         </section>
-        <section aria-labelledby="curve-title" className={CARD}>
+        <section aria-labelledby="curve-title" className={PANEL}>
           <SectionTitle id="curve-title">수익률 곡선</SectionTitle>
           <div className="mt-3">
             <DuelChart series={data.series} />
@@ -169,7 +169,7 @@ function Duel({ data }: { data: AiDuelResponse }) {
 function VersionSignals({ view }: { view: AiAccountView }) {
   const tone = view.version === "v1" ? "bg-primary" : "bg-sector-healthcare";
   return (
-    <section aria-labelledby={`signals-${view.version}`} className={CARD}>
+    <section aria-labelledby={`signals-${view.version}`} className={PANEL}>
       <div className="flex items-center gap-2">
         <span className={`size-2.5 shrink-0 rounded-full ${tone}`} aria-hidden />
         <SectionTitle id={`signals-${view.version}`}>{view.label}</SectionTitle>
@@ -189,7 +189,7 @@ function VersionSignals({ view }: { view: AiAccountView }) {
 /** 선택한 버전의 AI 보유 종목과 지난 거래 */
 function Positions({ view }: { view: AiAccountView }) {
   return (
-    <section aria-labelledby={`ai-pos-${view.version}`} className={CARD}>
+    <section aria-labelledby={`ai-pos-${view.version}`} className={PANEL}>
       <div className="flex items-baseline justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className={`size-2.5 shrink-0 rounded-full ${view.version === "v1" ? "bg-primary" : "bg-sector-healthcare"}`} aria-hidden />

@@ -1,8 +1,7 @@
 import type { Market, MyHolding, MySummary, StopMethod } from "@atlas/contracts";
 import { money } from "@/shared/lib/format";
 
-// 금액·등락 표시는 shared/lib/format으로 옮겼다. 예전 import를 위해 다시 내보낸다 (리팩토링 때 import를 바꾸고 지운다)
-export { changeText, displayName, money, unitLabel, usd } from "@/shared/lib/format";
+// 금액·등락·이름 표시는 shared/lib/format. 여기는 내 종목(손절가·합계)에만 쓰는 것
 
 export const STOP_METHOD_LABEL: Record<StopMethod | "manual", string> = {
   percent: "비율형",

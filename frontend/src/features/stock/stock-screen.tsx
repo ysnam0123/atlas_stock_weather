@@ -6,14 +6,14 @@ import { Check, Newspaper, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { SectionTitle } from "@/shared/ui/section-title";
-import { changeText, displayName, money, usd } from "@/features/my/format";
+import { changeText, displayName, money, usd } from "@/shared/lib/format";
 import { HoldingSheet, type SheetTarget } from "@/features/my/holding-sheet";
 import { StockInfoSheet } from "@/features/my/stock-info-sheet";
 import { useAddWatch, useMy } from "@/features/my/use-my";
-import { priceView, useQuotes } from "@/features/quotes/use-quotes";
+import { priceView, useQuotes } from "@/shared/hooks/use-quotes";
 import { api } from "@/shared/api/client";
 import { tradeDay } from "@/shared/lib/time";
-import { CARD } from "@/shared/ui/card";
+import { PANEL } from "@/shared/ui/panel";
 import { DeepAnalysis } from "./deep-analysis";
 import { type PlanLine, PlanChart } from "./plan-chart";
 
@@ -64,10 +64,10 @@ export function StockScreen({ symbol }: { symbol: string }) {
   const [holdTarget, setHoldTarget] = useState<SheetTarget | null>(null);
   const lines = useMemo(() => (data ? planLines(data) : []), [data]);
 
-  if (isPending) return <div className={`mt-2 lg:m-5 lg:ml-0 ${CARD} h-[520px] motion-safe:animate-pulse`} aria-busy="true" />;
+  if (isPending) return <div className={`mt-2 lg:m-5 lg:ml-0 ${PANEL} h-[520px] motion-safe:animate-pulse`} aria-busy="true" />;
   if (isError || !data)
     return (
-      <div className={`mt-2 lg:m-5 lg:ml-0 ${CARD}`}>
+      <div className={`mt-2 lg:m-5 lg:ml-0 ${PANEL}`}>
         <p className="text-[17px]">종목을 불러오지 못했어요</p>
         <p className="mt-1 text-[14px] text-text-secondary">티커가 맞는지, API 서버가 켜져 있는지 확인해 주세요.</p>
         <button type="button" onClick={() => refetch()} className="pressable mt-4 min-h-11 rounded-full bg-surface px-4 text-[15px]">
@@ -83,7 +83,7 @@ export function StockScreen({ symbol }: { symbol: string }) {
 
   return (
     <div className="space-y-4 pt-2 lg:space-y-5 lg:p-5 lg:pl-0">
-      <div className={`${CARD} lg:p-8`}>
+      <div className={`${PANEL} lg:p-8`}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-[13px] text-text-muted">
@@ -101,17 +101,14 @@ export function StockScreen({ symbol }: { symbol: string }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {/* 한국 종목 공시·실적(DART)은 Phase 9 A4에서 붙인다 */}
-            {data.market === "us" && (
-              <button
-                type="button"
-                onClick={() => setInfoOpen(true)}
-                className="pressable inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface px-4 text-[15px] hover:bg-border"
-              >
-                <Newspaper size={16} aria-hidden />
-                뉴스·실적·의원 거래
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setInfoOpen(true)}
+              className="pressable inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface px-4 text-[15px] hover:bg-border"
+            >
+              <Newspaper size={16} aria-hidden />
+              {data.market === "kr" ? "공시·실적·임원 매매" : "뉴스·실적·의원 거래"}
+            </button>
             {!data.holding && !data.watching && (
               <button
                 type="button"
@@ -134,19 +131,19 @@ export function StockScreen({ symbol }: { symbol: string }) {
         </div>
       </div>
 
-      <div className={`${CARD} lg:p-8`}>
+      <div className={`${PANEL} lg:p-8`}>
         {data.bars.length ? <PlanChart bars={data.bars} lines={lines} levels={data.levels} market={data.market} /> : <p className="text-[15px] text-text-muted">일봉 데이터 없음</p>}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
-        <div className={`${CARD} lg:p-8`}>
+        <div className={`${PANEL} lg:p-8`}>
           <Readiness d={data} />
         </div>
         <div className="space-y-4 lg:space-y-5">
-          <div className={`${CARD} lg:p-8`}>
+          <div className={`${PANEL} lg:p-8`}>
             <MyPosition d={data} />
           </div>
-          <div className={`${CARD} lg:p-8`}>
+          <div className={`${PANEL} lg:p-8`}>
             <AiHistory d={data} />
           </div>
         </div>
@@ -154,7 +151,7 @@ export function StockScreen({ symbol }: { symbol: string }) {
 
       {/* 깊게 분석은 미국 종목용 스킬(us-stock-analysis)이라 한국 종목은 아직 없다 */}
       {data.market === "us" && (
-        <div className={`${CARD} lg:p-8`}>
+        <div className={`${PANEL} lg:p-8`}>
           <DeepAnalysis symbol={data.symbol} />
         </div>
       )}

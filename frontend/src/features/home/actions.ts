@@ -1,6 +1,7 @@
 import type { AiSignal, HomeCongressFlow, HomeEarnings, HomeWeather, MyResponse } from "@atlas/contracts";
 import { clearSteps } from "@/features/market/format";
-import { displayName, money, STOP_NEAR_PCT } from "@/features/my/format";
+import { displayName, money } from "@/shared/lib/format";
+import { STOP_NEAR_PCT } from "@/features/my/format";
 import { kstDayNumber, tradeDay } from "@/shared/lib/time";
 
 export interface HomeAction {

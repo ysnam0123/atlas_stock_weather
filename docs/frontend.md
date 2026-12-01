@@ -131,13 +131,13 @@ frontend/src/
 ├─ features/
 │  ├─ home/       # 홈 패널들, actions.ts(지금 볼 것 규칙)
 │  ├─ market/     # 시장 화면, 날씨 패널, 섹터 순위·흐름·근거, format.ts(날씨 문구·비율)
-│  ├─ ai/  my/  stock/  records/  search/  sectors/  learn/
-│  └─ quotes/     # 토스 실시간 가격 훅 (useQuotes, priceView)
+│  └─ ai/  my/  stock/  records/  search/  sectors/  learn/
 └─ shared/
    ├─ ui/         # 공통 부품 (아래 표)
    ├─ store/      # Zustand: UI 상태만 (market-view)
+   ├─ hooks/      # 여러 화면이 쓰는 서버 데이터 훅 (use-quotes: 토스 실시간 가격, priceView)
    ├─ api/        # fetch 클라이언트
-   └─ lib/        # time(KST), use-width
+   └─ lib/        # time(KST), format(금액·등락·이름), use-width
 ```
 
 ## 코드 규칙 (2026-12-01)
@@ -148,7 +148,7 @@ frontend/src/
 2. **새 화면은 공통 부품으로 짠다.** 영역은 `Panel`, 제목은 `SectionTitle`, 전환은 `Segmented`/`TextTabs`. 같은 모양을 클래스 문자열로 다시 만들지 않는다
 3. **서버 데이터는 React Query 훅**(`features/<기능>/use-*.ts`, 쿼리 키는 그 파일에서 export). UI 상태만 Zustand(`shared/store`). 브라우저 저장은 Zustand persist로만
 4. **계산은 컴포넌트 밖 순수 함수로** (`actions.ts`, `signals.ts`, `format.ts`). 컴포넌트는 그리기만 한다
-5. **표시 규칙은 한 군데서**: 금액은 `money(n, market)`, 시각은 `shared/lib/time`, 날씨 문구는 `features/market/format`, 표시 가격은 `priceView`(판정은 종가)
+5. **표시 규칙은 한 군데서**: 금액·등락·이름은 `shared/lib/format`(`money(n, market)` 등), 시각은 `shared/lib/time`, 날씨 문구는 `features/market/format`, 표시 가격은 `priceView`(판정은 종가)
 6. **색은 토큰 클래스만.** hex, 임의 그림자·모서리 값을 화면 코드에 새로 쓰지 않는다 (필요하면 토큰을 먼저 만든다)
 7. **파일 맨 위 주석에 "무엇을, 왜"**를 한국어로. 데이터 규칙(종가 기준, 검증 전 등)은 그 이유가 있는 줄에 적는다
 
@@ -164,6 +164,7 @@ frontend/src/
 | `ConditionDots` | 조건 n개 중 통과 수 |
 | `AlertCapsule` / `LinkCapsule` | 지금 볼 것 한 줄 / 다른 화면으로 가는 알약 |
 | `Sparkline` | 축 없는 작은 선 그래프 |
+| `StockTitle` / `PriceBlock` | 종목 줄 왼쪽(이름·티커) / 오른쪽(지금 가격·등락 또는 내 수익) |
 | `Sheet` | 아래에서 올라오는 시트(데스크톱은 가운데 창) |
 
-`CARD`(예전 이름)는 `PANEL`과 같은 값이다. 남은 화면을 `Panel`로 바꾸면 지운다 (TODO.md 리팩토링).
+예전 `CARD`는 지웠다(2026-12-01). 클래스 문자열이 필요한 곳은 `PANEL`, 그 밖에는 `Panel` 컴포넌트.
