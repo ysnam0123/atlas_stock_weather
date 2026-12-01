@@ -39,5 +39,14 @@ data/kis-master/
 # 개인 메모
 TODO.md
 
+# 남에게 공개하면 안 되는 데이터
+# day-trader-skill-kr이 실행 폴더에 쓰는 상태·캐시: 토스증권 시세(본인 매매 목적 전용), 매매 일지, 관심 목록
+trader-kr/
+trader-kr-demo/
+# DB 백업·내보내기 (보유 종목, 매매 기록, 총 투자금)
+backups/
+*.dump
+*.sql.gz
+
 # Prisma 생성 코드 (prisma generate로 다시 만든다)
 backend/src/generated/

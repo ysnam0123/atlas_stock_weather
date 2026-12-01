@@ -605,3 +605,25 @@ export interface StockIntel {
     owner: string | null;
   }[];
 }
+
+/** 체결이 일어난 시간대. day = 미국 주간거래(한국 낮), pre·after는 한국 NXT·미국 장 전후 */
+export type QuoteSession = 'day' | 'pre' | 'regular' | 'after';
+
+/** 토스증권 현재가 (절대 규칙 6: 화면 참고용, 판정은 종가) */
+export interface Quote {
+  symbol: string;
+  price: number;
+  currency: 'USD' | 'KRW';
+  /** 마지막 체결 시각 (ISO) */
+  at: string;
+  /** 체결 시각이 속한 시간대. 시간표 밖이면 null */
+  session: QuoteSession | null;
+  /** 지금 그 시장 거래 시간 안이면 true (값이 계속 바뀌는 중) */
+  live: boolean;
+}
+
+export interface QuotesResponse {
+  quotes: Quote[];
+  /** 토스 호출이 실패하면 이유. 화면은 종가로 돌아간다 */
+  error: string | null;
+}

@@ -9,6 +9,8 @@ import { JobsModule } from './jobs/jobs.module.js';
 import { MyController } from './my/my.controller.js';
 import { MyService } from './my/my.service.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { QuotesController } from './quotes/quotes.controller.js';
+import { QuotesService } from './quotes/quotes.service.js';
 import { RunsController } from './runs/runs.controller.js';
 import { SectorsController } from './sectors/sectors.controller.js';
 import { SectorsService } from './sectors/sectors.service.js';
@@ -17,7 +19,7 @@ import { StockReportService } from './stock/stock-report.service.js';
 
 @Module({
   imports: [PrismaModule, JobsModule],
-  controllers: [AiController, AppController, HomeController, MyController, RunsController, SectorsController, StockReportController],
-  providers: [AiService, AppService, HomeService, MyService, SectorsService, StockReportService],
+  controllers: [AiController, AppController, HomeController, MyController, QuotesController, RunsController, SectorsController, StockReportController],
+  providers: [AiService, AppService, HomeService, MyService, QuotesService, SectorsService, StockReportService],
 })
 export class AppModule {}

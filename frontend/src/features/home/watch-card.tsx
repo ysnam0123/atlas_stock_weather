@@ -5,6 +5,7 @@ import { Check, ChevronDown, ChevronRight, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { changeText, displayName, usd } from "@/features/my/format";
+import { type PriceView, priceView, useQuotes } from "@/features/quotes/use-quotes";
 import { tradeDay } from "@/shared/lib/time";
 import { SectionTitle } from "./section";
 
@@ -49,6 +50,7 @@ export function WatchCard({
   onInfo: (target: { symbol: string; nameKo: string | null; nameEn: string }) => void;
 }) {
   const watch = my?.watchlist ?? [];
+  const { quotes } = useQuotes(watch.map((w) => w.symbol));
   const [open, setOpen] = useState<string | null>(null);
   const date = watch.find((w) => w.readiness)?.readiness?.date;
 
@@ -72,6 +74,7 @@ export function WatchCard({
             <WatchRow
               key={w.symbol}
               item={w}
+              view={priceView(quotes.get(w.symbol), w)}
               open={open === w.symbol}
               onToggle={() => setOpen((cur) => (cur === w.symbol ? null : w.symbol))}
               onInfo={() => onInfo(w)}
@@ -96,16 +99,18 @@ export function WatchCard({
 
 function WatchRow({
   item: w,
+  view,
   open,
   onToggle,
   onInfo,
 }: {
   item: MyWatchItem;
+  view: PriceView;
   open: boolean;
   onToggle: () => void;
   onInfo: () => void;
 }) {
-  const change = changeText(w.changePct);
+  const change = changeText(view.changePct);
   const s = status(w.readiness);
   const r = w.readiness;
   const stockChecks = r?.checks.filter((c) => c.key !== "market") ?? [];
@@ -129,8 +134,9 @@ function WatchRow({
           <span className={`mt-0.5 block truncate text-[12px] ${s.tone}`}>{s.text}</span>
         </span>
         <span className="shrink-0 text-right">
-          <span className="block text-[15px] tabular-nums">{w.lastClose != null ? usd(w.lastClose) : "—"}</span>
+          <span className="block text-[15px] tabular-nums">{view.price != null ? usd(view.price) : "—"}</span>
           {change && <span className={`block text-[12px] tabular-nums ${change.tone}`}>{change.text}</span>}
+          <span className="block text-[11px] text-text-muted">{view.note}</span>
         </span>
         <ChevronDown
           size={16}

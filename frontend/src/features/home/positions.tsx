@@ -5,17 +5,20 @@ import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { changeText, displayName, STOP_TONE_CLASS, stopStatus, usd } from "@/features/my/format";
+import { type PriceView, priceView, useQuotes } from "@/features/quotes/use-quotes";
 import { SectionTitle } from "./section";
 
 const signed = (n: number) => `${n >= 0 ? "+" : "−"}${usd(Math.abs(n))}`;
 
-function Pnl({ h }: { h: MyHolding }) {
-  const c = changeText(h.pnlPct);
-  if (!c || h.pnl == null) return <span className="text-text-muted">—</span>;
+/** 수익은 화면에 보이는 가격(실시간이면 그 값)으로 계산해 가격 칸과 맞춘다 */
+function Pnl({ h, view }: { h: MyHolding; view: PriceView }) {
+  const pnl = view.price != null ? (view.price - h.avgCost) * h.shares : null;
+  const c = changeText(view.price != null ? (view.price / h.avgCost - 1) * 100 : null);
+  if (!c || pnl == null) return <span className="text-text-muted">—</span>;
   return (
     <span className={c.tone}>
       {c.text}
-      <span className="block text-[12px]">{signed(h.pnl)}</span>
+      <span className="block text-[12px]">{signed(pnl)}</span>
     </span>
   );
 }
@@ -28,6 +31,7 @@ export function Positions({ my, failed }: { my: MyResponse | undefined; failed: 
   const router = useRouter();
   const open = (symbol: string) => router.push(`/stocks/${encodeURIComponent(symbol)}`);
   const holdings = my?.holdings ?? [];
+  const { quotes } = useQuotes(holdings.map((h) => h.symbol));
   const s = my?.summary;
 
   return (
@@ -73,7 +77,7 @@ export function Positions({ my, failed }: { my: MyResponse | undefined; failed: 
                 <th className="py-2 pr-3 font-normal">종목</th>
                 <th className="py-2 pr-3 text-right font-normal">수량</th>
                 <th className="py-2 pr-3 text-right font-normal">평단</th>
-                <th className="py-2 pr-3 text-right font-normal">종가</th>
+                <th className="py-2 pr-3 text-right font-normal">현재가</th>
                 <th className="py-2 pr-3 text-right font-normal">수익</th>
                 <th className="py-2 pr-3 text-right font-normal">손절가</th>
                 <th className="py-2 pr-3 font-normal">손절까지</th>
@@ -84,7 +88,8 @@ export function Positions({ my, failed }: { my: MyResponse | undefined; failed: 
             <tbody>
               {holdings.map((h) => {
                 const status = stopStatus(h);
-                const change = changeText(h.changePct);
+                const view = priceView(quotes.get(h.symbol), h);
+                const change = changeText(view.changePct);
                 return (
                   <tr
                     key={h.symbol}
@@ -100,11 +105,12 @@ export function Positions({ my, failed }: { my: MyResponse | undefined; failed: 
                     <td className="py-3 pr-3 text-right">{h.shares}</td>
                     <td className="py-3 pr-3 text-right">{usd(h.avgCost)}</td>
                     <td className="py-3 pr-3 text-right">
-                      {h.lastClose != null ? usd(h.lastClose) : "—"}
+                      {view.price != null ? usd(view.price) : "—"}
                       {change && <span className={`block text-[12px] ${change.tone}`}>{change.text}</span>}
+                      <span className="block text-[11px] text-text-muted">{view.note}</span>
                     </td>
                     <td className="py-3 pr-3 text-right">
-                      <Pnl h={h} />
+                      <Pnl h={h} view={view} />
                     </td>
                     <td className="py-3 pr-3 text-right">{h.stopPrice != null ? usd(h.stopPrice) : "—"}</td>
                     <td className="py-3 pr-3">
@@ -124,6 +130,7 @@ export function Positions({ my, failed }: { my: MyResponse | undefined; failed: 
           <ul className="mt-2 -mx-2 xl:hidden">
             {holdings.map((h) => {
               const status = stopStatus(h);
+              const view = priceView(quotes.get(h.symbol), h);
               return (
                 <li key={h.symbol} className="border-b border-border last:border-b-0">
                   <button
@@ -144,10 +151,11 @@ export function Positions({ my, failed }: { my: MyResponse | undefined; failed: 
                       </span>
                     </span>
                     <span className="shrink-0 text-right text-[15px] tabular-nums">
-                      {h.lastClose != null ? usd(h.lastClose) : "—"}
+                      {view.price != null ? usd(view.price) : "—"}
                       <span className="block text-[13px]">
-                        <Pnl h={h} />
+                        <Pnl h={h} view={view} />
                       </span>
+                      <span className="block text-[11px] text-text-muted">{view.note}</span>
                     </span>
                   </button>
                 </li>

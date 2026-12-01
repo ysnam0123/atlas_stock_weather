@@ -1,13 +1,14 @@
 # 스킬
 
-Atlas는 두 저장소의 스킬만 쓴다. TradingView MCP(tradesdontlie, LewisWJackson)는 쓰지 않는다. 데스크톱 앱 의존, 약관 리스크, 유료 구독 문제로 제외했다.
+Atlas는 세 저장소의 스킬만 쓴다. TradingView MCP(tradesdontlie, LewisWJackson)는 쓰지 않는다. 데스크톱 앱 의존, 약관 리스크, 유료 구독 문제로 제외했다.
 
 | 저장소 | 라이선스 | 성격 |
 | --- | --- | --- |
 | [tradermonty/claude-trading-skills](https://github.com/tradermonty/claude-trading-skills) | MIT | 74개 분석 스킬. `skills-index.yaml`이 공식 목록. `workflows/*.yaml`에 시장 판정 → 스윙 후보 → 복기 순서가 정의돼 있다 |
 | [Jakeschincariol/day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill) | MIT | 11개 단타 스킬. 표준 라이브러리 Python, 키 불필요. 정기 실행용(뉴스·실적·의원 공시)만 가져온다 |
+| [sinkytiger/day-trader-skill-kr](https://github.com/sinkytiger/day-trader-skill-kr) | MIT | ④의 국내 이식판(⑤). 17개 스킬, 표준 라이브러리 Python. KRX 일별매매정보·DART를 쓴다. 정기 실행용(공시·실적·임원 보고·대가 점검표)만 가져온다 |
 
-두 저장소 모두 출력이 "매수·매도 신호가 아니다"라고 명시한다. Atlas도 이 원칙을 지킨다.
+세 저장소 모두 출력이 "매수·매도 신호가 아니다"라고 명시한다. Atlas도 이 원칙을 지킨다.
 
 ## 기능 블록과 스킬
 
@@ -65,10 +66,33 @@ breakout-trade-planner는 새로 살 종목용이다. 이미 보유한 종목은
 
 각 방식 옆에 "이 손절가면 최대 손실 $X (투자금의 Y%)"를 표시한다. 입력은 수량과 평단가만 받고 평가금은 계산한다. 손절가 도달 판단은 일봉 저가 ≤ 손절가.
 
+## 한국 시장 (⑤ day-trader-skill-kr, 2026-12-01)
+
+Phase 9에서 쓴다. 키는 `.env`의 `DART_API_KEY`, `KRX_API_KEY`이고, 스크립트가 같은 이름의 환경변수를 바로 읽는다(`skill-runner`가 `process.env`를 넘긴다).
+
+| 미국 (④) | 한국 (⑤) | 데이터 |
+| --- | --- | --- |
+| trader-news (SEC 8-K) | trader-kr-news (DART 새 공시, 잠정실적·유상증자·거래정지에 ! 표시) | DART |
+| trader-analyst (분기 실적) | trader-kr-earnings (분기 매출·영업이익·순이익·EPS, 전년 같은 분기 대비) | DART |
+| trader-pelosi (의원 거래) | trader-kr-insider (임원·주요주주 소유상황·거래계획 보고) | DART |
+| us-stock-analysis (깊게 분석) | trader-kr-masters (그레이엄·버핏·린치 기준, 역DCF) | DART + KRX |
+| 야후 일봉 (`price_bars`) | `krcommon/krxdata.py` (KRX 공식 일봉) | KRX |
+| trader-scanner (일봉 셋업) | trader-kr-scanner `daily --source krx` (후보·필터는 토스, 일봉은 KRX) | KRX + 토스 |
+| (없음) | 실시간 현재가 (`krcommon/toss.py`) | 토스 |
+
+- **일봉은 KRX만 쓴다.** 토스증권 일봉 종가는 20:00 NXT 애프터마켓 가격이라 정규장 종가와 다르다(절대 규칙 6).
+- **토스증권 Open API** (`TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET`, 2026-12-01 발급): 실시간 현재가(화면 참고용), 스캔 후보(거래대금 순위)와 보통주·거래정지·투자경고 필터, 장 운영 정보. 조회(GET)만 부르고 주문·정정·취소 API는 부르지 않는다. 허용 IP에 이 컴퓨터의 공인 IP를 등록해야 하고(바뀌면 403), 클라이언트당 토큰이 하나만 유효하다. 자료는 본인 매매 목적 전용이라 캐시를 커밋하거나 남에게 보여주지 않는다
+- KRX 일별매매정보는 `basDd` 하루 호출에 코스피·코스닥 전 종목이 온다. 한국 시장 날씨(시장 폭, 상승추세 비율)는 이걸로 백엔드에서 직접 계산한다(pykrx 불필요). 자료는 다음 날 08:00 KST에 올라온다. 키당 하루 10,000건
+- 스크립트가 작업 폴더의 `trader-kr/`에 상태·캐시를 쓴다. `reports/<runId>/`를 작업 폴더로 실행하고, 중복 제거는 ④처럼 DB에서 한다
+- KRX 키는 유가증권·코스닥 "일별매매정보"와 "종목기본정보"를 각각 이용신청해야 한다(승인 약 1일)
+- 참고만 한 것: [jjlabsio/korea-stock-mcp](https://github.com/jjlabsio/korea-stock-mcp)(MCP 서버라 헤드리스 Claude 허용 툴 규칙과 맞지 않음, API 호출 참고용), [NomaDamas/k-skill](https://github.com/NomaDamas/k-skill) `korean-stock-search`(제3자 프록시 경유, 일괄 수집·DB 구축 금지 조건이 매일 저장과 충돌)
+
 ## 제외한 스킬 (요약)
 
 - ③: 옵션·선물·크립토·공매도·페어 트레이딩, COT 기반 스킬, Stockbee 단기 이벤트 스킬, 별도 엔진(manifoldbt, MT5), Alpaca 계좌 필수(portfolio-manager), 미국 세무, 스킬 개발 도구
 - ④: trader-entry, trader-timemachine, trader-risk, trader-budget, trader-broker (장중 단타·주문용)
+- ⑤: **trader-kr-broker(한국투자증권 모의투자 주문, 절대 규칙 1)**, trader-kr-entry·exit·timemachine·budget·risk·alerts·today(5분봉 장중 단타용), trader-kr-journal(토스 계좌 읽기), trader-kr-notes(텔레그램 전송)
+- ⑤ 2차 이후 후보: trader-kr-invest·lab(백테스트), trader-kr-masters의 논지 추적
 - 2차 이후 후보: market-top-detector, ftd-detector, macro-regime-detector, institutional-flow-tracker, trader-scanner(일봉 스캔만), trader-alerts, 배당 스킬, backtest-expert, skill-idea-miner
 
 ## 데이터 주의

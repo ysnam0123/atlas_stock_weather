@@ -10,6 +10,7 @@ import { changeText, displayName, usd } from "@/features/my/format";
 import { HoldingSheet, type SheetTarget } from "@/features/my/holding-sheet";
 import { StockInfoSheet } from "@/features/my/stock-info-sheet";
 import { useAddWatch, useMy } from "@/features/my/use-my";
+import { priceView, useQuotes } from "@/features/quotes/use-quotes";
 import { api } from "@/shared/api/client";
 import { tradeDay } from "@/shared/lib/time";
 import { CARD } from "@/shared/ui/card";
@@ -57,6 +58,7 @@ export function StockScreen({ symbol }: { symbol: string }) {
     queryFn: () => api.get<StockDetail>(`/stocks/${encodeURIComponent(symbol)}`),
   });
   const my = useMy();
+  const { quotes } = useQuotes([symbol.toUpperCase()]);
   const addWatch = useAddWatch();
   const [infoOpen, setInfoOpen] = useState(false);
   const [holdTarget, setHoldTarget] = useState<SheetTarget | null>(null);
@@ -74,7 +76,8 @@ export function StockScreen({ symbol }: { symbol: string }) {
       </div>
     );
 
-  const change = changeText(data.changePct);
+  const live = priceView(quotes.get(data.symbol), data);
+  const change = changeText(live.changePct);
   const t = data.lastDate ? tradeDay(data.lastDate) : null;
   const myHolding = my.data?.holdings.find((h) => h.symbol === data.symbol);
 
@@ -90,9 +93,11 @@ export function StockScreen({ symbol }: { symbol: string }) {
             <h1 className="mt-0.5 text-[24px] font-semibold tracking-[-0.02em]">{displayName(data)}</h1>
             {data.nameKo && <p className="text-[13px] text-text-secondary">{data.nameEn}</p>}
             <p className="mt-2 flex items-baseline gap-2 tabular-nums">
-              <span className="text-[28px] font-semibold tracking-[-0.02em]">{data.lastClose != null ? usd(data.lastClose) : "—"}</span>
+              <span className="text-[28px] font-semibold tracking-[-0.02em]">{live.price != null ? usd(live.price) : "—"}</span>
               {change && <span className={`text-[15px] ${change.tone}`}>{change.text}</span>}
-              {t && <span className="text-[13px] text-text-muted">{t.month}월 {t.day}일 정규장 종가</span>}
+              <span className="text-[13px] text-text-muted">
+                {live.note === "종가" ? t && `${t.month}월 ${t.day}일 정규장 종가` : `토스 ${live.note}`}
+              </span>
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

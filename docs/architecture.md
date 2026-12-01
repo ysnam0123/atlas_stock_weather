@@ -135,6 +135,7 @@ Claude CLI 플래그(`-p`, `--output-format json`, `--json-schema`, `--allowedTo
 | 내 종목 | `GET /my`, `POST /watchlist`, `PATCH /holdings/:symbol`, `DELETE /watchlist/:symbol` | `['my']` |
 | 손절가 제안 | `GET /holdings/:symbol/stop-options` | `['stop-options', symbol]` |
 | 종목 상세 | `GET /stocks/:symbol`, `GET /stocks/:symbol/bars?tf=D\|W` | `['stock', symbol]`, `['bars', symbol, tf]` |
+| 실시간 가격 | `GET /quotes?symbols=NVDA,005930` (토스 현재가, 서버 캐시 10초, 체결 시간대·`live` 포함. 실패하면 `error`만 채우고 화면은 종가) | `['quotes', symbols]` (장 중 15초, 아니면 5분마다) |
 | 깊게 분석 | `POST /stocks/:symbol/deep-dive` → `{jobId}`, `GET /jobs/:id` | `['job', id]` |
 | 매매 기록 | `POST /decisions`, `GET /decisions` | `['decisions']` |
 | 섹터 | `GET /sectors?date=` | `['sectors', date]` |

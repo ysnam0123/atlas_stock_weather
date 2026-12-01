@@ -5,6 +5,7 @@ import { ChevronRight, Newspaper, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { SectionTitle } from "@/features/home/section";
+import { type PriceView, priceView, useQuotes } from "@/features/quotes/use-quotes";
 import { CARD } from "@/shared/ui/card";
 import { changeText, displayName, STOP_TONE_CLASS, stopStatus, usd } from "./format";
 import { HoldingSheet, type SheetTarget } from "./holding-sheet";
@@ -14,6 +15,7 @@ import { useMy, useRemoveWatch } from "./use-my";
 /** 내 종목: 보유(수량·평단가·손절가)와 관심 종목. 행을 누르면 편집 시트 */
 export function MyScreen() {
   const { data, isPending, isError, refetch } = useMy();
+  const { quotes } = useQuotes([...(data?.holdings ?? []), ...(data?.watchlist ?? [])].map((x) => x.symbol));
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
   const [info, setInfo] = useState<InfoTarget | null>(null);
 
@@ -22,7 +24,7 @@ export function MyScreen() {
       <div className={`${CARD} flex items-center justify-between gap-3 lg:p-8`}>
         <div>
           <h1 className="text-[24px] font-semibold tracking-[-0.02em]">내 종목</h1>
-          <p className="mt-1 text-[14px] text-text-secondary">가격은 정규장 종가 기준이에요. 실시간 가격은 증권사 앱에서 보세요.</p>
+          <p className="mt-1 text-[14px] text-text-secondary">가격은 토스증권 실시간이에요. 손절 판단은 정규장 종가로 해요.</p>
         </div>
         <Link
           href="/search"
@@ -51,7 +53,7 @@ export function MyScreen() {
             {data.holdings.length ? (
               <ul className="mt-2 -mx-2">
                 {data.holdings.map((h) => (
-                  <HoldingRow key={h.symbol} h={h} onOpen={() => setSheet({ ...h, holding: h })} onInfo={() => setInfo(h)} />
+                  <HoldingRow key={h.symbol} h={h} view={priceView(quotes.get(h.symbol), h)} onOpen={() => setSheet({ ...h, holding: h })} onInfo={() => setInfo(h)} />
                 ))}
               </ul>
             ) : (
@@ -68,7 +70,7 @@ export function MyScreen() {
             {data.watchlist.length ? (
               <ul className="mt-2 -mx-2">
                 {data.watchlist.map((w) => (
-                  <WatchRow key={w.symbol} w={w} onBuy={() => setSheet(w)} onInfo={() => setInfo(w)} />
+                  <WatchRow key={w.symbol} w={w} view={priceView(quotes.get(w.symbol), w)} onBuy={() => setSheet(w)} onInfo={() => setInfo(w)} />
                 ))}
               </ul>
             ) : (
@@ -100,21 +102,22 @@ function InfoButton({ label, onClick }: { label: string; onClick: () => void }) 
   );
 }
 
-function PriceCell({ lastClose, changePct }: { lastClose: number | null; changePct: number | null }) {
-  const change = changeText(changePct);
+function PriceCell({ view }: { view: PriceView }) {
+  const change = changeText(view.changePct);
   return (
     <span className="shrink-0 text-right">
-      <span className="block text-[16px] tabular-nums">{lastClose != null ? usd(lastClose) : "—"}</span>
+      <span className="block text-[16px] tabular-nums">{view.price != null ? usd(view.price) : "—"}</span>
       {change ? (
         <span className={`block text-[13px] tabular-nums ${change.tone}`}>{change.text}</span>
       ) : (
-        <span className="block text-[13px] text-text-muted">{lastClose == null ? "가격 받는 중" : ""}</span>
+        <span className="block text-[13px] text-text-muted">{view.price == null ? "가격 받는 중" : ""}</span>
       )}
+      <span className="block text-[11px] text-text-muted">{view.note}</span>
     </span>
   );
 }
 
-function HoldingRow({ h, onOpen, onInfo }: { h: MyHolding; onOpen: () => void; onInfo: () => void }) {
+function HoldingRow({ h, view, onOpen, onInfo }: { h: MyHolding; view: PriceView; onOpen: () => void; onInfo: () => void }) {
   const status = stopStatus(h);
   return (
     <li className="flex items-center border-b border-border last:border-b-0">
@@ -131,7 +134,7 @@ function HoldingRow({ h, onOpen, onInfo }: { h: MyHolding; onOpen: () => void; o
             <span className={`rounded-full px-2 py-0.5 text-[12px] ${STOP_TONE_CLASS[status.tone]}`}>{status.text}</span>
           </span>
         </span>
-        <PriceCell lastClose={h.lastClose} changePct={h.changePct} />
+        <PriceCell view={view} />
         <ChevronRight size={18} className="shrink-0 text-text-muted" aria-hidden />
       </button>
       <InfoButton label={displayName(h)} onClick={onInfo} />
@@ -139,7 +142,7 @@ function HoldingRow({ h, onOpen, onInfo }: { h: MyHolding; onOpen: () => void; o
   );
 }
 
-function WatchRow({ w, onBuy, onInfo }: { w: MyWatchItem; onBuy: () => void; onInfo: () => void }) {
+function WatchRow({ w, view, onBuy, onInfo }: { w: MyWatchItem; view: PriceView; onBuy: () => void; onInfo: () => void }) {
   const remove = useRemoveWatch();
   return (
     <li className="flex items-center gap-2 border-b border-border px-2 py-3 last:border-b-0">
@@ -152,7 +155,7 @@ function WatchRow({ w, onBuy, onInfo }: { w: MyWatchItem; onBuy: () => void; onI
           보유로 옮기기
         </button>
       </span>
-      <PriceCell lastClose={w.lastClose} changePct={w.changePct} />
+      <PriceCell view={view} />
       <InfoButton label={displayName(w)} onClick={onInfo} />
       <button
         type="button"

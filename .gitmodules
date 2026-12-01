@@ -4,3 +4,6 @@
 [submodule "vendor/day-trader-skill"]
 	path = vendor/day-trader-skill
 	url = https://github.com/Jakeschincariol/day-trader-skill.git
+[submodule "vendor/day-trader-skill-kr"]
+	path = vendor/day-trader-skill-kr
+	url = https://github.com/sinkytiger/day-trader-skill-kr.git
