@@ -1,4 +1,4 @@
-import type { Quote, QuoteSession, QuotesResponse } from "@atlas/contracts";
+import type { Market, Quote, QuoteSession, QuotesResponse } from "@atlas/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import { formatKstTime } from "@/shared/lib/time";
@@ -28,6 +28,7 @@ export const SESSION_LABEL: Record<QuoteSession, string> = {
 };
 
 export interface PriceView {
+  market: Market;
   price: number | null;
   /** 전 거래일 정규장 종가 대비 (실시간이면 지금 가격 기준) */
   changePct: number | null;
@@ -42,10 +43,11 @@ export interface PriceView {
  */
 export function priceView(
   q: Quote | undefined,
-  close: { lastClose: number | null; changePct: number | null },
+  close: { market: Market; lastClose: number | null; changePct: number | null },
 ): PriceView {
-  if (!q) return { price: close.lastClose, changePct: close.changePct, note: "종가", live: false };
+  if (!q) return { market: close.market, price: close.lastClose, changePct: close.changePct, note: "종가", live: false };
   return {
+    market: close.market,
     price: q.price,
     changePct: close.lastClose ? (q.price / close.lastClose - 1) * 100 : null,
     note: `${q.session ? `${SESSION_LABEL[q.session]} ` : ""}${formatKstTime(new Date(q.at))}`,

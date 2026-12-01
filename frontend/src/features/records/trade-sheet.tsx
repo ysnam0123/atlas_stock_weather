@@ -3,7 +3,7 @@
 import type { SymbolHit } from "@atlas/contracts";
 import { useState } from "react";
 import { useAddTrade } from "@/features/ai/use-ai";
-import { displayName } from "@/features/my/format";
+import { displayName, unitLabel } from "@/features/my/format";
 import { useMy, useSymbolSearch } from "@/features/my/use-my";
 import { Sheet } from "@/shared/ui/sheet";
 
@@ -25,7 +25,7 @@ export function TradeSheet({ open, onClose }: { open: boolean; onClose: () => vo
 function TradeForm({ onDone }: { onDone: () => void }) {
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState<Pick<SymbolHit, "symbol" | "nameKo" | "nameEn"> | null>(null);
+  const [picked, setPicked] = useState<Pick<SymbolHit, "symbol" | "market" | "nameKo" | "nameEn"> | null>(null);
   const [date, setDate] = useState(todayKst());
   const [price, setPrice] = useState("");
   const [shares, setShares] = useState("");
@@ -136,7 +136,7 @@ function TradeForm({ onDone }: { onDone: () => void }) {
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={field} />
         </label>
         <label className="block text-[13px] text-text-secondary">
-          가격 ($)
+          가격 ({unitLabel(picked?.market ?? "us")})
           <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} className={field} />
         </label>
         <label className="block text-[13px] text-text-secondary">

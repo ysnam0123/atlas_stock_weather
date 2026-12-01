@@ -1,6 +1,6 @@
 "use client";
 
-import type { PriceBarRow, StockDetail } from "@atlas/contracts";
+import type { Market, PriceBarRow, StockDetail } from "@atlas/contracts";
 import {
   CandlestickSeries,
   ColorType,
@@ -12,7 +12,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
-import { usd } from "@/features/my/format";
+import { money } from "@/features/my/format";
 
 export interface PlanLine {
   key: string;
@@ -59,7 +59,17 @@ function sma(bars: PriceBarRow[], n: number) {
  * 종목 상세 차트: 일봉(정규장 종가 기준) + 거래량 + 50·200일선, 그 위에 계획 가격선(평단·손절가·조건부 매수가·VCP 피벗 등).
  * 가격선마다 오른쪽 축에 이름표가 붙어 색만으로 구분하지 않는다
  */
-export function PlanChart({ bars, lines, levels = [] }: { bars: PriceBarRow[]; lines: PlanLine[]; levels?: StockDetail["levels"] }) {
+export function PlanChart({
+  bars,
+  lines,
+  levels = [],
+  market,
+}: {
+  bars: PriceBarRow[];
+  lines: PlanLine[];
+  levels?: StockDetail["levels"];
+  market: Market;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const [range, setRange] = useState<(typeof RANGES)[number]["key"]>("6m");
@@ -88,7 +98,7 @@ export function PlanChart({ bars, lines, levels = [] }: { bars: PriceBarRow[]; l
       timeScale: { borderVisible: false },
       crosshair: { horzLine: { labelBackgroundColor: v("--color-text") }, vertLine: { labelBackgroundColor: v("--color-text") } },
       localization: {
-        priceFormatter: (p: number) => `$${p.toFixed(2)}`,
+        priceFormatter: (p: number) => money(p, market),
         timeFormatter: (t: UTCTimestamp) => {
           const d = new Date(t * 1000);
           return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
@@ -158,7 +168,7 @@ export function PlanChart({ bars, lines, levels = [] }: { bars: PriceBarRow[]; l
       chart.remove();
       chartRef.current = null;
     };
-  }, [bars, lines, levels, showLevels]);
+  }, [bars, lines, levels, showLevels, market]);
 
   // 기간: 최근 N거래일을 보이게
   useEffect(() => {
@@ -176,8 +186,8 @@ export function PlanChart({ bars, lines, levels = [] }: { bars: PriceBarRow[]; l
         <p className="min-h-5 text-[13px] text-text-secondary tabular-nums" aria-live="polite">
           {shown && (
             <>
-              <span className="text-text">{shown.date}</span> 시 {usd(shown.open)} 고 {usd(shown.high)} 저 {usd(shown.low)} 종{" "}
-              <span className="font-semibold text-text">{usd(shown.close)}</span>
+              <span className="text-text">{shown.date}</span> 시 {money(shown.open, market)} 고 {money(shown.high, market)} 저 {money(shown.low, market)} 종{" "}
+              <span className="font-semibold text-text">{money(shown.close, market)}</span>
             </>
           )}
         </p>
@@ -211,7 +221,7 @@ export function PlanChart({ bars, lines, levels = [] }: { bars: PriceBarRow[]; l
               style={{ borderColor: `var(${l.color})`, borderStyle: l.dashed ? "dashed" : "solid" }}
               aria-hidden
             />
-            {l.label} <span className="tabular-nums text-text">{usd(l.price)}</span>
+            {l.label} <span className="tabular-nums text-text">{money(l.price, market)}</span>
           </li>
         ))}
         {levels.length > 0 && (

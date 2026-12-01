@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { yahooTicker } from '../adapters/symbols.adapter.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { US_ONLY } from '../common/markets.js';
 
 export const PREMARKET_SNAPSHOT = 'premarket_snapshot';
 
@@ -48,8 +49,8 @@ export class PremarketJob {
   async run() {
     const run = await this.prisma.run.create({ data: { kind: PREMARKET_SNAPSHOT, market: 'us' } });
     const [holdings, watch] = await Promise.all([
-      this.prisma.holding.findMany({ select: { symbol: true } }),
-      this.prisma.watchItem.findMany({ select: { symbol: true } }),
+      this.prisma.holding.findMany({ where: US_ONLY, select: { symbol: true } }),
+      this.prisma.watchItem.findMany({ where: US_ONLY, select: { symbol: true } }),
     ]);
     const symbols = [...new Set([...PREMARKET_INDEXES, ...holdings.map((h) => h.symbol), ...watch.map((w) => w.symbol)])];
     // 한국 저녁의 날짜 = 오늘 밤 열릴 뉴욕 장 날짜

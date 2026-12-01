@@ -27,11 +27,11 @@ export function SearchScreen() {
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="NVDA, 엔비디아, nvidia"
+            placeholder="NVDA, 엔비디아, 삼성전자, 005930"
             className="min-h-12 w-full rounded-2xl border border-border bg-surface pl-11 pr-4 text-[16px] outline-none focus:border-primary focus:bg-surface-raised"
           />
         </label>
-        <p className="mt-2 text-[13px] text-text-muted">미국 상장 주식과 ETF 약 1만 2천 개. 한글명은 한국투자증권 종목 마스터 기준이에요.</p>
+        <p className="mt-2 text-[13px] text-text-muted">미국 주식·ETF 약 1만 2천 개와 코스피·코스닥 약 3,900개. 미국 종목 한글명은 한국투자증권 종목 마스터 기준이에요.</p>
       </div>
 
       {q.trim() && (

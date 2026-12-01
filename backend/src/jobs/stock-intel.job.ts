@@ -8,6 +8,7 @@ import { ClaudeService } from '../claude/claude.service.js';
 import { fetchHouseMembers } from './congress-members.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SkillRunnerService } from '../skills/skill-runner.service.js';
+import { US_ONLY } from '../common/markets.js';
 
 export const STOCK_INTEL = 'stock_intel';
 
@@ -62,8 +63,8 @@ export class StockIntelJob {
 
   private async tracked() {
     const [h, w, a] = await Promise.all([
-      this.prisma.holding.findMany({ select: { symbol: true } }),
-      this.prisma.watchItem.findMany({ select: { symbol: true } }),
+      this.prisma.holding.findMany({ where: US_ONLY, select: { symbol: true } }),
+      this.prisma.watchItem.findMany({ where: US_ONLY, select: { symbol: true } }),
       this.prisma.aiPosition.findMany({ where: { status: 'open' }, select: { symbol: true } }),
     ]);
     const symbols = [...new Set([...h, ...w, ...a].map((x) => x.symbol))];

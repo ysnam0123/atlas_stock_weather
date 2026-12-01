@@ -4,7 +4,7 @@ import type { MyWatchItem, MyResponse, WatchReadiness } from "@atlas/contracts";
 import { Check, ChevronDown, ChevronRight, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { changeText, displayName, usd } from "@/features/my/format";
+import { changeText, displayName, money, usd } from "@/features/my/format";
 import { type PriceView, priceView, useQuotes } from "@/features/quotes/use-quotes";
 import { tradeDay } from "@/shared/lib/time";
 import { SectionTitle } from "./section";
@@ -134,7 +134,7 @@ function WatchRow({
           <span className={`mt-0.5 block truncate text-[12px] ${s.tone}`}>{s.text}</span>
         </span>
         <span className="shrink-0 text-right">
-          <span className="block text-[15px] tabular-nums">{view.price != null ? usd(view.price) : "—"}</span>
+          <span className="block text-[15px] tabular-nums">{view.price != null ? money(view.price, view.market) : "—"}</span>
           {change && <span className={`block text-[12px] tabular-nums ${change.tone}`}>{change.text}</span>}
           <span className="block text-[11px] text-text-muted">{view.note}</span>
         </span>

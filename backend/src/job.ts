@@ -7,9 +7,10 @@ import { COMMENTARY_DAILY, CommentaryJob } from './claude/commentary.job.js';
 import { EARNINGS_CALENDAR, EarningsCalendarJob } from './jobs/earnings-calendar.job.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { MARKET_DAILY, MarketDailyJob } from './jobs/market-daily.job.js';
-import { PRICES_DAILY, PricesService } from './jobs/prices.service.js';
+import { PRICES_DAILY, PRICES_DAILY_KR, PricesService } from './jobs/prices.service.js';
 import { STOCK_INTEL, StockIntelJob } from './jobs/stock-intel.job.js';
 import { PREMARKET_SNAPSHOT, PremarketJob } from './jobs/premarket.job.js';
+import { SYMBOLS_KR, SymbolsKrJob } from './jobs/symbols-kr.job.js';
 import { SYMBOLS_WEEKLY, SymbolsWeeklyJob } from './jobs/symbols-weekly.job.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
@@ -24,7 +25,9 @@ const jobs: Record<string, () => Promise<unknown>> = {
   [MARKET_DAILY]: () => app.get(MarketDailyJob).run(),
   [BACKFILL_UPTREND]: () => app.get(BackfillUptrendJob).run(),
   [SYMBOLS_WEEKLY]: () => app.get(SymbolsWeeklyJob).run(),
+  [SYMBOLS_KR]: () => app.get(SymbolsKrJob).run(),
   [PRICES_DAILY]: () => app.get(PricesService).runDaily(),
+  [PRICES_DAILY_KR]: () => app.get(PricesService).runDaily('kr'),
   [AI_DAILY]: () => app.get(AiDailyJob).run(),
   [EARNINGS_CALENDAR]: () => app.get(EarningsCalendarJob).run(),
   [COMMENTARY_DAILY]: () => app.get(CommentaryJob).run(),

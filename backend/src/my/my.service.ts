@@ -32,6 +32,18 @@ const DAY_MS = 86_400_000;
 
 const CAPITAL_KEY = 'capital';
 
+/**
+ * 마지막으로 끝난 한국장 날짜 (KST). 평일 16시(마감 15:30 + 야후 반영 여유) 전이면 그 전 평일.
+ * 한국 공휴일은 모른다. 휴장일이면 한 번 더 받아 볼 뿐이다
+ */
+export function lastKrSessionDate(now: Date): Date {
+  const kst = new Date(now.getTime() + 9 * 3_600_000);
+  const d = new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()));
+  if (kst.getUTCHours() < 16) d.setUTCDate(d.getUTCDate() - 1);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
+  return d;
+}
+
 export interface HoldingInput {
   /** 산 날짜 YYYY-MM-DD (보유 일수용). 없으면 처음 저장한 날 */
   openedAt?: string | null;
@@ -101,6 +113,7 @@ export class MyService {
       .slice(0, SEARCH_LIMIT)
       .map((r) => ({
         symbol: r.symbol,
+        market: r.market,
         exchange: r.exchange,
         nameEn: r.nameEn,
         nameKo: r.nameKo,
@@ -154,7 +167,7 @@ export class MyService {
       this.capital(),
     ]);
     const closes = await this.lastCloses([...holdings, ...watch].map((x) => x.symbol));
-    const scan = await this.scanContext(watch.length > 0);
+    const scan = await this.scanContext(watch.some((w) => w.info.market === 'us'));
 
     const price = (symbol: string) => {
       const c = closes.get(symbol);
@@ -164,7 +177,8 @@ export class MyService {
         changePct: c && c.prevClose ? ((c.close - c.prevClose) / c.prevClose) * 100 : null,
       };
     };
-    const names = (info: { nameEn: string; nameKo: string | null; type: string; exchange: string }) => ({
+    const names = (info: { market: string; nameEn: string; nameKo: string | null; type: string; exchange: string }) => ({
+      market: info.market,
       nameEn: info.nameEn,
       nameKo: info.nameKo,
       type: info.type,
@@ -197,17 +211,23 @@ export class MyService {
         };
       });
 
-    const marketValue = rows.reduce((sum, r) => sum + (r.marketValue ?? r.avgCost * r.shares), 0);
+    // 통화가 달라 시장별로 따로 더한다. 총 투자금(달러)과 견주는 비중은 미국만 (원화 환산 전)
+    const summarize = (list: typeof rows, base: number | null) => {
+      const marketValue = list.reduce((sum, r) => sum + (r.marketValue ?? r.avgCost * r.shares), 0);
+      return {
+        marketValue,
+        costBasis: list.reduce((sum, r) => sum + r.avgCost * r.shares, 0),
+        openRisk: list.reduce((sum, r) => sum + (r.openRisk ?? 0), 0),
+        noStopCount: list.filter((r) => r.stopPrice == null).length,
+        /** 총 투자금 대비 주식 비중 (%). 총 투자금을 넣지 않았으면 null */
+        exposurePct: base ? (marketValue / base) * 100 : null,
+      };
+    };
+    const kr = rows.filter((r) => r.market === 'kr');
     return {
       capital,
-      summary: {
-        marketValue,
-        costBasis: rows.reduce((sum, r) => sum + r.avgCost * r.shares, 0),
-        openRisk: rows.reduce((sum, r) => sum + (r.openRisk ?? 0), 0),
-        noStopCount: rows.filter((r) => r.stopPrice == null).length,
-        /** 총 투자금 대비 주식 비중 (%). 총 투자금을 넣지 않았으면 null */
-        exposurePct: capital ? (marketValue / capital) * 100 : null,
-      },
+      summary: summarize(rows.filter((r) => r.market === 'us'), capital),
+      summaryKr: kr.length ? summarize(kr, null) : null,
       holdings: rows,
       watchlist: await Promise.all(
         watch.map(async (w) => ({
@@ -216,7 +236,8 @@ export class MyService {
           note: w.note,
           addedAt: w.addedAt.toISOString(),
           ...price(w.symbol),
-          readiness: await this.readiness(w.symbol, scan, capital),
+          // AI v2 규칙은 미국 시장 날씨·SPY 기준이라 한국 종목은 아직 판정하지 않는다 (Phase 9 B3)
+          readiness: w.info.market === 'us' ? await this.readiness(w.symbol, scan, capital) : null,
         })),
       ),
     };
@@ -243,8 +264,12 @@ export class MyService {
   async detail(symbol: string) {
     const info = await this.requireSymbol(symbol);
     let bars = await this.bars(symbol);
-    const spyLast = await this.prisma.priceBar.findFirst({ where: { symbol: BENCHMARK }, orderBy: { date: 'desc' } });
-    if (!bars.length || (spyLast && bars.at(-1)!.date < day(spyLast.date))) {
+    // 미국은 SPY보다 오래됐으면, 한국은 마지막으로 끝난 한국장 날짜보다 오래됐으면 새로 받는다
+    const latest =
+      info.market === 'kr'
+        ? lastKrSessionDate(new Date())
+        : ((await this.prisma.priceBar.findFirst({ where: { symbol: BENCHMARK }, orderBy: { date: 'desc' } }))?.date ?? null);
+    if (!bars.length || (latest && bars.at(-1)!.date < day(latest))) {
       await this.prices.refresh([symbol]);
       bars = await this.bars(symbol);
     }
@@ -265,11 +290,13 @@ export class MyService {
       }),
       this.prisma.trade.findMany({ where: { symbol }, orderBy: { date: 'desc' } }),
     ]);
-    const readiness = bars.length >= 30 ? await this.readiness(symbol, await this.scanContext(true), capital) : null;
+    const readiness =
+      info.market === 'us' && bars.length >= 30 ? await this.readiness(symbol, await this.scanContext(true), capital) : null;
     const last = bars.at(-1);
     const prev = bars.at(-2);
     return {
       symbol,
+      market: info.market,
       nameEn: info.nameEn,
       nameKo: info.nameKo,
       type: info.type,
@@ -450,7 +477,7 @@ export class MyService {
   }
 
   async stopOptions(symbol: string, avgCostRaw: unknown, sharesRaw: unknown) {
-    await this.requireSymbol(symbol);
+    const info = await this.requireSymbol(symbol);
     const avgCost = positive('평단가', avgCostRaw);
     const shares = sharesRaw == null || sharesRaw === '' ? null : positive('수량', sharesRaw, true) || null;
 
@@ -472,7 +499,7 @@ export class MyService {
       shares,
       lastClose: last?.close ?? null,
       lastDate: last ? day(last.date) : null,
-      options: stopOptions(bars, avgCost, shares),
+      options: stopOptions(bars, avgCost, shares, { market: info.market, type: info.type }),
     };
   }
 
@@ -482,12 +509,13 @@ export class MyService {
     const rows = await this.prisma.trade.findMany({ orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], take: 200 });
     const names = await this.prisma.symbol.findMany({
       where: { symbol: { in: [...new Set(rows.map((r) => r.symbol))] } },
-      select: { symbol: true, nameEn: true, nameKo: true },
+      select: { symbol: true, market: true, nameEn: true, nameKo: true },
     });
     const byName = new Map(names.map((n) => [n.symbol, n]));
     return rows.map((r) => ({
       id: r.id,
       symbol: r.symbol,
+      market: byName.get(r.symbol)?.market ?? 'us',
       nameEn: byName.get(r.symbol)?.nameEn ?? r.symbol,
       nameKo: byName.get(r.symbol)?.nameKo ?? null,
       side: r.side,

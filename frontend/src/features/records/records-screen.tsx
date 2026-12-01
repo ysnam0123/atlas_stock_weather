@@ -4,7 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useDeleteTrade, useTrades } from "@/features/ai/use-ai";
 import { SectionTitle } from "@/features/home/section";
-import { displayName, usd } from "@/features/my/format";
+import { displayName, money } from "@/features/my/format";
 import { CARD } from "@/shared/ui/card";
 import { TradeSheet } from "./trade-sheet";
 
@@ -13,7 +13,13 @@ export function RecordsScreen() {
   const { data, isPending, isError } = useTrades();
   const remove = useDeleteTrade();
   const [open, setOpen] = useState(false);
-  const realized = (data ?? []).reduce((sum, t) => sum + (t.realizedPnl ?? 0), 0);
+  // 통화가 달라 시장별로 따로 더한다
+  const realized = (market: "us" | "kr") =>
+    (data ?? []).filter((t) => t.market === market).reduce((sum, t) => sum + (t.realizedPnl ?? 0), 0);
+  const realizedText = (["us", "kr"] as const)
+    .filter((m) => data?.some((t) => t.market === m && t.realizedPnl != null))
+    .map((m) => `${realized(m) >= 0 ? "+" : "−"}${money(Math.abs(realized(m)), m)}`)
+    .join(", ");
 
   return (
     <div className="space-y-4 pt-2 lg:space-y-5 lg:p-5 lg:pl-0">
@@ -37,7 +43,7 @@ export function RecordsScreen() {
       <section aria-labelledby="trades-title" className={CARD}>
         <SectionTitle
           id="trades-title"
-          aside={data?.length ? `실현 손익 ${realized >= 0 ? "+" : "−"}${usd(Math.abs(realized))}` : undefined}
+          aside={realizedText ? `실현 손익 ${realizedText}` : undefined}
         >
           매매 기록
         </SectionTitle>
@@ -66,13 +72,13 @@ export function RecordsScreen() {
                     <span className="truncate text-[14px] text-text-secondary">{displayName(t)}</span>
                   </span>
                   <span className="mt-0.5 block text-[13px] text-text-muted tabular-nums">
-                    {t.date}, {usd(t.price)}에 {t.shares}주{t.note && `, ${t.note}`}
+                    {t.date}, {money(t.price, t.market)}에 {t.shares}주{t.note && `, ${t.note}`}
                   </span>
                 </span>
                 {t.realizedPnl != null && (
                   <span className={`shrink-0 text-[14px] tabular-nums ${t.realizedPnl >= 0 ? "text-up" : "text-down"}`}>
                     {t.realizedPnl >= 0 ? "▲" : "▼"}
-                    {usd(Math.abs(t.realizedPnl))}
+                    {money(Math.abs(t.realizedPnl), t.market)}
                   </span>
                 )}
                 <button

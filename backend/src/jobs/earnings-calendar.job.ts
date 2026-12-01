@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { US_ONLY } from '../common/markets.js';
 
 export const EARNINGS_CALENDAR = 'earnings_calendar';
 
@@ -49,8 +50,8 @@ export class EarningsCalendarJob {
 
   private async trackedSymbols() {
     const [h, w, a] = await Promise.all([
-      this.prisma.holding.findMany({ select: { symbol: true } }),
-      this.prisma.watchItem.findMany({ select: { symbol: true } }),
+      this.prisma.holding.findMany({ where: US_ONLY, select: { symbol: true } }),
+      this.prisma.watchItem.findMany({ where: US_ONLY, select: { symbol: true } }),
       this.prisma.aiPosition.findMany({ where: { status: 'open' }, select: { symbol: true } }),
     ]);
     return [...new Set([...h, ...w, ...a].map((x) => x.symbol))];

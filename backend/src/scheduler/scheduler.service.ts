@@ -5,9 +5,10 @@ import { COMMENTARY_DAILY, CommentaryJob } from '../claude/commentary.job.js';
 import { BACKFILL_UPTREND, BackfillUptrendJob } from '../jobs/backfill-uptrend.job.js';
 import { MARKET_DAILY, MarketDailyJob } from '../jobs/market-daily.job.js';
 import { EARNINGS_CALENDAR, EarningsCalendarJob } from '../jobs/earnings-calendar.job.js';
-import { PRICES_DAILY, PricesService } from '../jobs/prices.service.js';
+import { PRICES_DAILY, PRICES_DAILY_KR, PricesService } from '../jobs/prices.service.js';
 import { PREMARKET_SNAPSHOT, PremarketJob } from '../jobs/premarket.job.js';
 import { STOCK_INTEL, StockIntelJob } from '../jobs/stock-intel.job.js';
+import { SYMBOLS_KR, SymbolsKrJob } from '../jobs/symbols-kr.job.js';
 import { SYMBOLS_WEEKLY, SymbolsWeeklyJob } from '../jobs/symbols-weekly.job.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { latestDueSlot, type Slot } from './slots.js';
@@ -32,6 +33,13 @@ const BACKFILL_UPTREND_SLOT: Slot = { days: [0], times: ['10:00'] };
 const SYMBOLS_WEEKLY_SLOT: Slot = { days: [0], times: ['09:00'] };
 
 /**
+ * 한국 보유·관심 종목 일봉: 한국장 15:30 마감 뒤 월~금 16:30. 휴장일에 돌아도 같은 봉을 다시 받을 뿐이다.
+ * 한국 종목 목록(토스)은 주 1회
+ */
+const PRICES_DAILY_KR_SLOT: Slot = { days: [1, 2, 3, 4, 5], times: ['16:30'] };
+const SYMBOLS_KR_SLOT: Slot = { days: [0], times: ['09:10'] };
+
+/**
  * 저녁 프리마켓 스냅샷: 한국 월~금 21:30. 미국 장 시작 전(겨울 23:30, 여름 22:30 KST)이라 두 계절 다 프리마켓 시간이다.
  * 오늘 밤 미국장이 휴장이면 건너뛴다
  */
@@ -53,6 +61,7 @@ export class SchedulerService implements OnApplicationBootstrap {
     private readonly marketDaily: MarketDailyJob,
     private readonly backfillUptrend: BackfillUptrendJob,
     private readonly symbolsWeekly: SymbolsWeeklyJob,
+    private readonly symbolsKr: SymbolsKrJob,
     private readonly prices: PricesService,
     private readonly aiDaily: AiDailyJob,
     private readonly earnings: EarningsCalendarJob,
@@ -82,6 +91,7 @@ export class SchedulerService implements OnApplicationBootstrap {
       await this.ensure(MARKET_DAILY, MARKET_DAILY_SLOT, () => this.marketDaily.run());
       // 보유·관심 종목 일봉: 시장 날씨와 같은 시각. 실패해도 시장 날씨와 따로 다시 시도한다
       await this.ensure(PRICES_DAILY, MARKET_DAILY_SLOT, () => this.prices.runDaily());
+      await this.ensure(PRICES_DAILY_KR, PRICES_DAILY_KR_SLOT, () => this.prices.runDaily('kr'));
       // 실적 일정: FMP 요청 1회
       await this.ensure(EARNINGS_CALENDAR, MARKET_DAILY_SLOT, () => this.earnings.run());
       // AI 모의 계좌: 시장 날씨·일봉 다음. 스캔에 몇 분 걸린다
@@ -93,6 +103,7 @@ export class SchedulerService implements OnApplicationBootstrap {
       await this.ensure(PREMARKET_SNAPSHOT, PREMARKET_SLOT, () => this.premarket.run(), PREMARKET_LATE_MS);
       await this.ensure(BACKFILL_UPTREND, BACKFILL_UPTREND_SLOT, () => this.backfillUptrend.run());
       await this.ensure(SYMBOLS_WEEKLY, SYMBOLS_WEEKLY_SLOT, () => this.symbolsWeekly.run());
+      await this.ensure(SYMBOLS_KR, SYMBOLS_KR_SLOT, () => this.symbolsKr.run());
     } catch (err) {
       this.logger.error(err instanceof Error ? err.stack : String(err));
     } finally {

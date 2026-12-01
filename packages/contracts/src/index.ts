@@ -1,5 +1,8 @@
 export type MarketCondition = 'clear' | 'cloudy' | 'rain';
 
+/** 종목이 상장된 시장. 가격 단위도 이걸로 정한다 (us 달러, kr 원) */
+export type Market = 'us' | 'kr';
+
 export type RunStatus = 'running' | 'success' | 'partial' | 'failed';
 
 /** 날짜만 있는 값은 'YYYY-MM-DD'(뉴욕 장 날짜), 시각은 ISO 문자열(UTC). 화면에서 KST로 바꾼다 */
@@ -135,6 +138,7 @@ export interface PriceBarRow {
 
 export interface StockDetail {
   symbol: string;
+  market: Market;
   nameEn: string;
   nameKo: string | null;
   type: SymbolType;
@@ -266,6 +270,7 @@ export type SymbolType = 'stock' | 'etf';
 
 export interface SymbolHit {
   symbol: string;
+  market: Market;
   exchange: string;
   nameEn: string;
   nameKo: string | null;
@@ -283,6 +288,7 @@ interface PriceFields {
 
 export interface MyHolding extends PriceFields {
   symbol: string;
+  market: Market;
   nameEn: string;
   nameKo: string | null;
   type: SymbolType;
@@ -306,6 +312,7 @@ export interface MyHolding extends PriceFields {
 
 export interface MyWatchItem extends PriceFields {
   symbol: string;
+  market: Market;
   nameEn: string;
   nameKo: string | null;
   type: SymbolType;
@@ -363,7 +370,10 @@ export interface MySummary {
 export interface MyResponse {
   /** 총 투자금 (달러). 설정하지 않았으면 null */
   capital: number | null;
+  /** 미국 보유 종목만 (달러). 내 주식 비중은 총 투자금(달러)과 견준다 */
   summary: MySummary;
+  /** 한국 보유 종목만 (원). 한국 보유가 없으면 null. 원화 환산 전까지 비중은 없다 */
+  summaryKr: MySummary | null;
   holdings: MyHolding[];
   watchlist: MyWatchItem[];
 }
@@ -514,6 +524,7 @@ export interface AiDuelResponse {
 export interface TradeRow {
   id: string;
   symbol: string;
+  market: Market;
   nameEn: string;
   nameKo: string | null;
   side: 'buy' | 'sell';

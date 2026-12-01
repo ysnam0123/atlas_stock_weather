@@ -1,5 +1,6 @@
 // 보유 종목 손절가 제안 세 가지 (docs/skills.md "손절가 제안"). 결정론적 계산이라 Claude를 쓰지 않는다.
 // 사용자는 셋 중 하나를 고르거나 직접 입력한다.
+import { floorToTick } from './kr-tick.js';
 
 export interface DailyBar {
   high: number;
@@ -14,7 +15,7 @@ export interface StopOption {
   stopPrice: number | null;
   /** 평단가 대비 손실률 (%) */
   lossPct: number | null;
-  /** 수량을 알 때 최대 손실 금액 ($) */
+  /** 수량을 알 때 최대 손실 금액 (그 시장 통화) */
   maxLoss: number | null;
   /** 계산 근거 한 줄, 또는 못 구한 이유 */
   basis: string;
@@ -31,6 +32,15 @@ const SUPPORT_LOOKBACK = 60;
 const SUPPORT_BUFFER = 0.01;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** 손절가를 그 시장 가격 단위로: 미국은 센트, 한국은 호가 단위로 내림 */
+export interface PriceUnit {
+  market: 'us' | 'kr';
+  type: 'stock' | 'etf';
+}
+const US_STOCK: PriceUnit = { market: 'us', type: 'stock' };
+const unitPrice = (n: number, u: PriceUnit) => (u.market === 'kr' ? floorToTick(n, u.type) : round2(n));
+const money = (n: number, u: PriceUnit) => (u.market === 'kr' ? `${Math.round(n).toLocaleString('ko-KR')}원` : `$${round2(n)}`);
 
 /** 평균 진폭(ATR). 최근 14일 실제 변동폭의 단순 평균 */
 export function atr(bars: DailyBar[], period = ATR_PERIOD): number | null {
@@ -63,10 +73,10 @@ export function nearestSupport(bars: DailyBar[], lookback = SUPPORT_LOOKBACK): n
   return best;
 }
 
-export function stopOptions(bars: DailyBar[], avgCost: number, shares: number | null): StopOption[] {
+export function stopOptions(bars: DailyBar[], avgCost: number, shares: number | null, unit: PriceUnit = US_STOCK): StopOption[] {
   const make = (method: StopMethod, stop: number | null, basis: string): StopOption => {
     if (stop == null || stop <= 0) return { method, stopPrice: null, lossPct: null, maxLoss: null, basis };
-    const stopPrice = round2(stop);
+    const stopPrice = unitPrice(stop, unit);
     return {
       method,
       stopPrice,
@@ -82,9 +92,9 @@ export function stopOptions(bars: DailyBar[], avgCost: number, shares: number | 
     make('percent', avgCost * (1 - PERCENT_STOP), `평단가에서 ${PERCENT_STOP * 100}% 아래`),
     a == null
       ? make('atr', null, '일봉이 15일 이상 쌓여야 계산할 수 있어요')
-      : make('atr', avgCost - a * ATR_MULTIPLE, `하루 평균 움직임(ATR) $${round2(a)}의 ${ATR_MULTIPLE}배만큼 아래`),
+      : make('atr', avgCost - a * ATR_MULTIPLE, `하루 평균 움직임(ATR) ${money(a, unit)}의 ${ATR_MULTIPLE}배만큼 아래`),
     support == null
       ? make('support', null, '최근 3개월에 현재가 아래 지지선이 없어요')
-      : make('support', support * (1 - SUPPORT_BUFFER), `최근 지지선 $${round2(support)} 바로 아래`),
+      : make('support', support * (1 - SUPPORT_BUFFER), `최근 지지선 ${money(support, unit)} 바로 아래`),
   ];
 }

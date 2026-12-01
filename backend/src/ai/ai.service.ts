@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AI_DAILY, AiDailyJob, BENCHMARK } from './ai-daily.job.js';
 import { EXIT_LABEL, SETUP_LABEL } from './strategy.js';
 import { mySize } from './strategy-v2.js';
+import { krTradedSymbols, US_ONLY } from '../common/markets.js';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 /** 신호 목록은 최근 이만큼의 장 날짜만 */
@@ -92,7 +93,7 @@ export class AiService {
 
     // 대결 시작일 = 가장 이른 계좌의 시작 처리일
     const startDate = accounts.map((a) => a.lastProcessedDate ?? a.startedAt).reduce((a, b) => (a < b ? a : b));
-    const holdings = await this.prisma.holding.findMany();
+    const holdings = await this.prisma.holding.findMany({ where: US_ONLY });
     const views = await Promise.all(accounts.map((a) => this.accountView(a, capital)));
     const closes = await this.closes(holdings.map((h) => h.symbol));
 
@@ -100,9 +101,10 @@ export class AiService {
     let me = null;
     const myEquity = await this.prisma.myEquity.findMany({ where: { date: { gte: startDate } }, orderBy: { date: 'asc' } });
     if (capital) {
+      const krTraded = await krTradedSymbols(this.prisma);
       const [realizedAll, sells] = await Promise.all([
-        this.prisma.trade.aggregate({ _sum: { realizedPnl: true } }),
-        this.prisma.trade.findMany({ where: { side: 'sell', date: { gte: startDate } } }),
+        this.prisma.trade.aggregate({ where: { symbol: { notIn: krTraded } }, _sum: { realizedPnl: true } }),
+        this.prisma.trade.findMany({ where: { side: 'sell', date: { gte: startDate }, symbol: { notIn: krTraded } } }),
       ]);
       const unrealized = holdings.reduce((sum, h) => sum + ((closes.get(h.symbol) ?? h.avgCost) - h.avgCost) * h.shares, 0);
       const myNow = capital + (realizedAll._sum.realizedPnl ?? 0) + unrealized;

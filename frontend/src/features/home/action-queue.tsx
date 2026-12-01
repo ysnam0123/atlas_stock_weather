@@ -13,7 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { displayName, STOP_NEAR_PCT, usd } from "@/features/my/format";
+import { displayName, money, STOP_NEAR_PCT, usd } from "@/features/my/format";
 import { clearSteps } from "./format";
 import { daysUntil } from "./schedule-card";
 import { SectionTitle } from "./section";
@@ -88,7 +88,7 @@ export function ActionQueue({
         icon: ShieldAlert,
         alert: true,
         text: `${displayName(h)}, 손절가 아래로 마감했어요`,
-        sub: `종가 ${usd(h.lastClose)}, 손절가 ${usd(h.stopPrice)}. 정해 둔 계획대로라면 정리할 자리예요`,
+        sub: `종가 ${money(h.lastClose, h.market)}, 손절가 ${money(h.stopPrice, h.market)}. 정해 둔 계획대로라면 정리할 자리예요`,
         href: "/my",
         stock: h.symbol,
       });
@@ -97,7 +97,7 @@ export function ActionQueue({
         key: `stop-${h.symbol}`,
         icon: ShieldAlert,
         text: `${displayName(h)}, 손절가까지 ${h.stopDistancePct.toFixed(1)}% 남았어요`,
-        sub: `종가 ${usd(h.lastClose)}, 손절가 ${usd(h.stopPrice)}`,
+        sub: `종가 ${money(h.lastClose, h.market)}, 손절가 ${money(h.stopPrice, h.market)}`,
         href: "/my",
         stock: h.symbol,
       });
@@ -162,7 +162,7 @@ export function ActionQueue({
         key: `target-${h.symbol}`,
         icon: Flag,
         text: `${displayName(h)}, 목표가에 닿았어요`,
-        sub: `종가 ${usd(h.lastClose)}, 목표가 ${usd(h.targetPrice)}`,
+        sub: `종가 ${money(h.lastClose, h.market)}, 목표가 ${money(h.targetPrice, h.market)}`,
         href: "/my",
         stock: h.symbol,
       });

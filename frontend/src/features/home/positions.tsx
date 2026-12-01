@@ -1,14 +1,21 @@
 "use client";
 
-import type { MyHolding, MyResponse } from "@atlas/contracts";
+import type { Market, MyHolding, MyResponse, MySummary } from "@atlas/contracts";
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { changeText, displayName, STOP_TONE_CLASS, stopStatus, usd } from "@/features/my/format";
+import { changeText, displayName, money, STOP_TONE_CLASS, stopStatus } from "@/features/my/format";
 import { type PriceView, priceView, useQuotes } from "@/features/quotes/use-quotes";
 import { SectionTitle } from "./section";
 
-const signed = (n: number) => `${n >= 0 ? "+" : "−"}${usd(Math.abs(n))}`;
+const signed = (n: number, market: Market) => `${n >= 0 ? "+" : "−"}${money(Math.abs(n), market)}`;
+
+/** 시장 하나의 합계 한 줄. 통화가 달라 미국·한국을 따로 적는다 */
+function summaryText(s: MySummary, market: Market, count: number) {
+  // 손절가가 하나도 없으면 위험을 계산할 수 없다. 0으로 보이면 안전해 보인다
+  const risk = s.noStopCount === count ? "모름" : money(s.openRisk, market);
+  return `평가 ${money(s.marketValue, market)}, 열린 위험 ${risk}${s.noStopCount > 0 ? `, 손절가 없음 ${s.noStopCount}` : ""}`;
+}
 
 /** 수익은 화면에 보이는 가격(실시간이면 그 값)으로 계산해 가격 칸과 맞춘다 */
 function Pnl({ h, view }: { h: MyHolding; view: PriceView }) {
@@ -18,7 +25,7 @@ function Pnl({ h, view }: { h: MyHolding; view: PriceView }) {
   return (
     <span className={c.tone}>
       {c.text}
-      <span className="block text-[12px]">{signed(pnl)}</span>
+      <span className="block text-[12px]">{signed(pnl, h.market)}</span>
     </span>
   );
 }
@@ -32,20 +39,19 @@ export function Positions({ my, failed }: { my: MyResponse | undefined; failed: 
   const open = (symbol: string) => router.push(`/stocks/${encodeURIComponent(symbol)}`);
   const holdings = my?.holdings ?? [];
   const { quotes } = useQuotes(holdings.map((h) => h.symbol));
-  const s = my?.summary;
+  const usCount = holdings.filter((h) => h.market === "us").length;
+  const krCount = holdings.length - usCount;
 
   return (
     <section aria-labelledby="positions-title">
       <SectionTitle
         id="positions-title"
         aside={
-          s &&
+          my &&
           holdings.length > 0 && (
             <span className="tabular-nums">
-              평가 {usd(s.marketValue)}, 열린 위험{" "}
-              {/* 손절가가 하나도 없으면 위험을 계산할 수 없다. $0으로 보이면 안전해 보인다 */}
-              {s.noStopCount === holdings.length ? "모름" : usd(s.openRisk)}
-              {s.noStopCount > 0 && `, 손절가 없음 ${s.noStopCount}`}
+              {usCount > 0 && <span className="block">{summaryText(my.summary, "us", usCount)}</span>}
+              {my.summaryKr && <span className="block">{summaryText(my.summaryKr, "kr", krCount)}</span>}
             </span>
           )
         }
@@ -103,22 +109,22 @@ export function Positions({ my, failed }: { my: MyResponse | undefined; failed: 
                       </Link>
                     </td>
                     <td className="py-3 pr-3 text-right">{h.shares}</td>
-                    <td className="py-3 pr-3 text-right">{usd(h.avgCost)}</td>
+                    <td className="py-3 pr-3 text-right">{money(h.avgCost, h.market)}</td>
                     <td className="py-3 pr-3 text-right">
-                      {view.price != null ? usd(view.price) : "—"}
+                      {view.price != null ? money(view.price, h.market) : "—"}
                       {change && <span className={`block text-[12px] ${change.tone}`}>{change.text}</span>}
                       <span className="block text-[11px] text-text-muted">{view.note}</span>
                     </td>
                     <td className="py-3 pr-3 text-right">
                       <Pnl h={h} view={view} />
                     </td>
-                    <td className="py-3 pr-3 text-right">{h.stopPrice != null ? usd(h.stopPrice) : "—"}</td>
+                    <td className="py-3 pr-3 text-right">{h.stopPrice != null ? money(h.stopPrice, h.market) : "—"}</td>
                     <td className="py-3 pr-3">
                       <span className={`rounded-full px-2 py-0.5 text-[12px] whitespace-nowrap ${STOP_TONE_CLASS[status.tone]}`}>
                         {status.text}
                       </span>
                     </td>
-                    <td className="py-3 pr-3 text-right">{h.openRisk != null ? usd(h.openRisk) : "—"}</td>
+                    <td className="py-3 pr-3 text-right">{h.openRisk != null ? money(h.openRisk, h.market) : "—"}</td>
                     <td className="py-3 text-right text-text-secondary">{h.daysHeld}일</td>
                   </tr>
                 );
@@ -145,13 +151,13 @@ export function Positions({ my, failed }: { my: MyResponse | undefined; failed: 
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-text-secondary tabular-nums">
                         <span>
-                          {h.shares}주, 평단 {usd(h.avgCost)}, {h.daysHeld}일째
+                          {h.shares}주, 평단 {money(h.avgCost, h.market)}, {h.daysHeld}일째
                         </span>
                         <span className={`rounded-full px-2 py-0.5 text-[12px] ${STOP_TONE_CLASS[status.tone]}`}>{status.text}</span>
                       </span>
                     </span>
                     <span className="shrink-0 text-right text-[15px] tabular-nums">
-                      {view.price != null ? usd(view.price) : "—"}
+                      {view.price != null ? money(view.price, h.market) : "—"}
                       <span className="block text-[13px]">
                         <Pnl h={h} view={view} />
                       </span>

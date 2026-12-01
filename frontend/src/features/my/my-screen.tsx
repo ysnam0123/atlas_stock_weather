@@ -7,7 +7,7 @@ import { useState } from "react";
 import { SectionTitle } from "@/features/home/section";
 import { type PriceView, priceView, useQuotes } from "@/features/quotes/use-quotes";
 import { CARD } from "@/shared/ui/card";
-import { changeText, displayName, STOP_TONE_CLASS, stopStatus, usd } from "./format";
+import { changeText, displayName, money, STOP_TONE_CLASS, stopStatus } from "./format";
 import { HoldingSheet, type SheetTarget } from "./holding-sheet";
 import { type InfoTarget, StockInfoSheet } from "./stock-info-sheet";
 import { useMy, useRemoveWatch } from "./use-my";
@@ -106,7 +106,7 @@ function PriceCell({ view }: { view: PriceView }) {
   const change = changeText(view.changePct);
   return (
     <span className="shrink-0 text-right">
-      <span className="block text-[16px] tabular-nums">{view.price != null ? usd(view.price) : "—"}</span>
+      <span className="block text-[16px] tabular-nums">{view.price != null ? money(view.price, view.market) : "—"}</span>
       {change ? (
         <span className={`block text-[13px] tabular-nums ${change.tone}`}>{change.text}</span>
       ) : (
@@ -129,7 +129,7 @@ function HoldingRow({ h, view, onOpen, onInfo }: { h: MyHolding; view: PriceView
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-text-secondary">
             <span className="tabular-nums">
-              {h.shares}주, 평단 {usd(h.avgCost)}
+              {h.shares}주, 평단 {money(h.avgCost, h.market)}
             </span>
             <span className={`rounded-full px-2 py-0.5 text-[12px] ${STOP_TONE_CLASS[status.tone]}`}>{status.text}</span>
           </span>

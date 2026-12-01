@@ -45,7 +45,9 @@ pnpm --filter backend worker      # 스케줄러 + 분석 워커 (켜 두면 밀
 pnpm --filter backend job market_daily   # 시장 날씨 수집을 지금 한 번 실행
 pnpm --filter backend job backfill_uptrend   # 과거 상승추세·섹터 이력 채우기 (이미 있는 날은 건너뜀)
 pnpm --filter backend job symbols_weekly     # 종목 목록 + 한글명 갱신 (검색용)
-pnpm --filter backend job prices_daily       # 보유·관심 종목 일봉 갱신
+pnpm --filter backend job symbols_kr         # 한국 종목 목록 (토스 전 종목, 코스피·코스닥 주식·ETF)
+pnpm --filter backend job prices_daily       # 보유·관심 종목 일봉 갱신 (미국)
+pnpm --filter backend job prices_daily_kr    # 한국 보유·관심 종목 일봉 (야후 .KS/.KQ = KRX 정규장 종가)
 pnpm --filter backend job ai_daily           # AI 모의 계좌 하루 처리 (스캔에 몇 분)
 pnpm --filter backend job commentary_daily   # Claude 해설 (장 날짜마다 한 번, 이미 있으면 건너뜀)
 pnpm --filter backend job earnings_calendar  # 실적 발표 일정 (FMP)

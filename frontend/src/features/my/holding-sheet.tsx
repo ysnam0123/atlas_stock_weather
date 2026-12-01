@@ -1,14 +1,15 @@
 "use client";
 
-import type { MyHolding, StopMethod } from "@atlas/contracts";
+import type { Market, MyHolding, StopMethod } from "@atlas/contracts";
 import { useDeferredValue, useId, useState } from "react";
 import { Term } from "@/features/learn/term";
 import { Sheet } from "@/shared/ui/sheet";
-import { displayName, STOP_METHOD_LABEL, usd } from "./format";
+import { displayName, money, STOP_METHOD_LABEL, unitLabel } from "./format";
 import { useRemoveHolding, useSaveHolding, useStopOptions } from "./use-my";
 
 export interface SheetTarget {
   symbol: string;
+  market: Market;
   nameKo: string | null;
   nameEn: string;
   /** 이미 보유 중이면 기존 값 */
@@ -114,12 +115,12 @@ function HoldingForm({ target, onDone }: { target: SheetTarget; onDone: () => vo
           />
         </label>
         <label className="block text-[13px] text-text-secondary">
-          평단가 ($)
+          평단가 ({unitLabel(target.market)})
           <input
             inputMode="decimal"
             value={avgCost}
             onChange={(e) => setAvgCost(e.target.value)}
-            placeholder="150.00"
+            placeholder={target.market === "kr" ? "70000" : "150.00"}
             className={field}
           />
         </label>
@@ -133,7 +134,7 @@ function HoldingForm({ target, onDone }: { target: SheetTarget; onDone: () => vo
           </legend>
           <p className="mt-1 text-[13px] leading-[1.5] text-text-muted">
             {lastClose != null
-              ? `최근 종가 ${usd(lastClose)} (정규장 종가 기준). 평단가를 넣으면 세 가지 방식으로 계산해요.`
+              ? `최근 종가 ${money(lastClose, target.market)} (정규장 종가 기준). 평단가를 넣으면 세 가지 방식으로 계산해요.`
               : "평단가를 넣으면 세 가지 방식으로 계산해요."}
           </p>
 
@@ -163,13 +164,13 @@ function HoldingForm({ target, onDone }: { target: SheetTarget; onDone: () => vo
                       <span className="flex items-baseline justify-between gap-3">
                         <span className="text-[15px] font-medium">{STOP_METHOD_LABEL[o.method]}</span>
                         <span className="text-[15px] font-semibold tabular-nums">
-                          {o.stopPrice != null ? usd(o.stopPrice) : "계산 불가"}
+                          {o.stopPrice != null ? money(o.stopPrice, target.market) : "계산 불가"}
                         </span>
                       </span>
                       <span className="mt-0.5 block text-[13px] leading-[1.45] text-text-secondary">{o.basis}</span>
                       {o.stopPrice != null && (
                         <span className="mt-0.5 block text-[13px] text-text-muted tabular-nums">
-                          평단가 대비 −{o.lossPct}%{o.maxLoss != null && <>, 최대 손실 {usd(o.maxLoss)}</>}
+                          평단가 대비 −{o.lossPct}%{o.maxLoss != null && <>, 최대 손실 {money(o.maxLoss, target.market)}</>}
                         </span>
                       )}
                       {aboveClose && (
@@ -199,8 +200,8 @@ function HoldingForm({ target, onDone }: { target: SheetTarget; onDone: () => vo
                 value={manualStop}
                 onFocus={() => setChoice("manual")}
                 onChange={(e) => setManualStop(e.target.value)}
-                placeholder="$"
-                aria-label="손절가 직접 입력 ($)"
+                placeholder={unitLabel(target.market)}
+                aria-label={`손절가 직접 입력 (${unitLabel(target.market)})`}
                 className="ml-auto min-h-10 w-32 rounded-lg border border-border px-3 text-right text-[15px] tabular-nums outline-none focus:border-primary"
               />
             </label>
@@ -225,7 +226,7 @@ function HoldingForm({ target, onDone }: { target: SheetTarget; onDone: () => vo
             <input type="date" value={openedAt} onChange={(e) => setOpenedAt(e.target.value)} className={field} />
           </label>
           <label className="block text-[13px] text-text-secondary">
-            목표가 ($, 선택)
+            목표가 ({unitLabel(target.market)}, 선택)
             <input inputMode="decimal" value={target_} onChange={(e) => setTarget(e.target.value)} className={field} />
           </label>
           <label className="col-span-2 block text-[13px] text-text-secondary">

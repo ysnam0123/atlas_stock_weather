@@ -23,6 +23,7 @@ import {
   vcpActive,
 } from './strategy.js';
 import { ema, evaluateBuyV2, riskPctV2, RULES_V2, sizePositionV2, stepPositionV2 } from './strategy-v2.js';
+import { krTradedSymbols, US_ONLY } from '../common/markets.js';
 
 export const AI_DAILY = 'ai_daily';
 
@@ -353,7 +354,7 @@ export class AiDailyJob {
    */
   private async vcp(runId: string, symbols: string[]): Promise<Map<string, VcpInfo>> {
     try {
-      const watch = await this.prisma.watchItem.findMany({ select: { symbol: true } });
+      const watch = await this.prisma.watchItem.findMany({ where: US_ONLY, select: { symbol: true } });
       const bars: Record<string, Bar[]> = {};
       for (const symbol of new Set([...symbols, ...watch.map((w) => w.symbol), BENCHMARK])) {
         const b = await this.bars(symbol);
@@ -476,7 +477,7 @@ export class AiDailyJob {
    * v2는 손절가가 없으면 평단가 −8%를 손절가로 본다 (오닐 원칙).
    */
   private async myHoldingSignals(account: AiAccount) {
-    const holdings = await this.prisma.holding.findMany();
+    const holdings = await this.prisma.holding.findMany({ where: US_ONLY });
     for (const h of holdings) {
       const bars = await this.bars(h.symbol);
       const last = bars.at(-1);
@@ -512,9 +513,10 @@ export class AiDailyJob {
     if (typeof capital?.value !== 'number') return;
     const date = (await this.bars(BENCHMARK)).at(-1)?.date;
     if (!date) return;
+    const krTraded = await krTradedSymbols(this.prisma);
     const [holdings, realized] = await Promise.all([
-      this.prisma.holding.findMany(),
-      this.prisma.trade.aggregate({ _sum: { realizedPnl: true } }),
+      this.prisma.holding.findMany({ where: US_ONLY }),
+      this.prisma.trade.aggregate({ where: { symbol: { notIn: krTraded } }, _sum: { realizedPnl: true } }),
     ]);
     let marketValue = 0;
     let cost = 0;

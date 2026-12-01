@@ -1,7 +1,13 @@
-import type { MyHolding, StopMethod } from "@atlas/contracts";
+import type { Market, MyHolding, StopMethod } from "@atlas/contracts";
 
 export const usd = (n: number) =>
   `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** 그 종목 시장의 통화로: 미국 $1,234.56, 한국 193,200원 */
+export const money = (n: number, market: Market) => (market === "kr" ? `${Math.round(n).toLocaleString("ko-KR")}원` : usd(n));
+
+/** 입력 칸 라벨에 붙이는 단위 */
+export const unitLabel = (market: Market) => (market === "kr" ? "원" : "$");
 
 /** 등락은 기호를 같이 붙인다 (색만으로 구분하지 않는다) */
 export function changeText(pct: number | null) {

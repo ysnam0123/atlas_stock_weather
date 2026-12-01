@@ -6,7 +6,7 @@ import { Check, Newspaper, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { SectionTitle } from "@/features/home/section";
-import { changeText, displayName, usd } from "@/features/my/format";
+import { changeText, displayName, money, usd } from "@/features/my/format";
 import { HoldingSheet, type SheetTarget } from "@/features/my/holding-sheet";
 import { StockInfoSheet } from "@/features/my/stock-info-sheet";
 import { useAddWatch, useMy } from "@/features/my/use-my";
@@ -93,7 +93,7 @@ export function StockScreen({ symbol }: { symbol: string }) {
             <h1 className="mt-0.5 text-[24px] font-semibold tracking-[-0.02em]">{displayName(data)}</h1>
             {data.nameKo && <p className="text-[13px] text-text-secondary">{data.nameEn}</p>}
             <p className="mt-2 flex items-baseline gap-2 tabular-nums">
-              <span className="text-[28px] font-semibold tracking-[-0.02em]">{live.price != null ? usd(live.price) : "—"}</span>
+              <span className="text-[28px] font-semibold tracking-[-0.02em]">{live.price != null ? money(live.price, data.market) : "—"}</span>
               {change && <span className={`text-[15px] ${change.tone}`}>{change.text}</span>}
               <span className="text-[13px] text-text-muted">
                 {live.note === "종가" ? t && `${t.month}월 ${t.day}일 정규장 종가` : `토스 ${live.note}`}
@@ -101,14 +101,17 @@ export function StockScreen({ symbol }: { symbol: string }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setInfoOpen(true)}
-              className="pressable inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface px-4 text-[15px] hover:bg-border"
-            >
-              <Newspaper size={16} aria-hidden />
-              뉴스·실적·의원 거래
-            </button>
+            {/* 한국 종목 공시·실적(DART)은 Phase 9 A4에서 붙인다 */}
+            {data.market === "us" && (
+              <button
+                type="button"
+                onClick={() => setInfoOpen(true)}
+                className="pressable inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface px-4 text-[15px] hover:bg-border"
+              >
+                <Newspaper size={16} aria-hidden />
+                뉴스·실적·의원 거래
+              </button>
+            )}
             {!data.holding && !data.watching && (
               <button
                 type="button"
@@ -122,7 +125,7 @@ export function StockScreen({ symbol }: { symbol: string }) {
             )}
             <button
               type="button"
-              onClick={() => setHoldTarget({ symbol: data.symbol, nameKo: data.nameKo, nameEn: data.nameEn, holding: myHolding })}
+              onClick={() => setHoldTarget({ symbol: data.symbol, market: data.market, nameKo: data.nameKo, nameEn: data.nameEn, holding: myHolding })}
               className="pressable inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-[15px] font-medium text-white hover:bg-primary-hover"
             >
               {data.holding ? "보유 편집" : "보유 등록"}
@@ -132,7 +135,7 @@ export function StockScreen({ symbol }: { symbol: string }) {
       </div>
 
       <div className={`${CARD} lg:p-8`}>
-        {data.bars.length ? <PlanChart bars={data.bars} lines={lines} levels={data.levels} /> : <p className="text-[15px] text-text-muted">일봉 데이터 없음</p>}
+        {data.bars.length ? <PlanChart bars={data.bars} lines={lines} levels={data.levels} market={data.market} /> : <p className="text-[15px] text-text-muted">일봉 데이터 없음</p>}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
@@ -149,9 +152,12 @@ export function StockScreen({ symbol }: { symbol: string }) {
         </div>
       </div>
 
-      <div className={`${CARD} lg:p-8`}>
-        <DeepAnalysis symbol={data.symbol} />
-      </div>
+      {/* 깊게 분석은 미국 종목용 스킬(us-stock-analysis)이라 한국 종목은 아직 없다 */}
+      {data.market === "us" && (
+        <div className={`${CARD} lg:p-8`}>
+          <DeepAnalysis symbol={data.symbol} />
+        </div>
+      )}
 
       <StockInfoSheet target={infoOpen ? data : null} onClose={() => setInfoOpen(false)} />
       <HoldingSheet
@@ -173,7 +179,11 @@ function Readiness({ d }: { d: StockDetail }) {
         지금 사도 되는 자리인가
       </SectionTitle>
       {!r ? (
-        <p className="mt-2 text-[15px] text-text-muted">일봉이 30개보다 적어 판단하지 않아요.</p>
+        <p className="mt-2 text-[15px] text-text-muted">
+          {d.market === "kr"
+            ? "한국 종목은 아직 AI 규칙으로 판정하지 않아요. 한국 시장 날씨가 생기면 같이 붙여요."
+            : "일봉이 30개보다 적어 판단하지 않아요."}
+        </p>
       ) : (
         <>
           <p className="mt-2 text-[15px] leading-[1.5]">{r.reasonKo}</p>
@@ -230,13 +240,13 @@ function MyPosition({ d }: { d: StockDetail }) {
           <div>
             <dt className="text-[12px] text-text-muted">수량, 평단</dt>
             <dd>
-              {h.shares}주, {usd(h.avgCost)}
+              {h.shares}주, {money(h.avgCost, d.market)}
             </dd>
           </div>
           <div>
             <dt className="text-[12px] text-text-muted">수익</dt>
             <dd className={close != null ? (close >= h.avgCost ? "text-up" : "text-down") : ""}>
-              {close != null ? `${close >= h.avgCost ? "+" : "−"}${usd(Math.abs((close - h.avgCost) * h.shares))} (${(((close / h.avgCost) - 1) * 100).toFixed(1)}%)` : "—"}
+              {close != null ? `${close >= h.avgCost ? "+" : "−"}${money(Math.abs((close - h.avgCost) * h.shares), d.market)} (${(((close / h.avgCost) - 1) * 100).toFixed(1)}%)` : "—"}
             </dd>
           </div>
           <div>
@@ -244,7 +254,7 @@ function MyPosition({ d }: { d: StockDetail }) {
             <dd>
               {h.stopPrice != null ? (
                 <>
-                  {usd(h.stopPrice)}
+                  {money(h.stopPrice, d.market)}
                   {close != null && <span className="text-text-muted"> ({(((close - h.stopPrice) / close) * 100).toFixed(1)}% 위)</span>}
                 </>
               ) : (
@@ -262,12 +272,12 @@ function MyPosition({ d }: { d: StockDetail }) {
             <li key={tr.id} className="flex items-center gap-3 border-b border-border py-2 text-[14px] tabular-nums last:border-b-0">
               <span className="w-24 shrink-0 text-text-muted">{tr.date}</span>
               <span className="flex-1">
-                {tr.side === "buy" ? "샀음" : "팔았음"} {tr.shares}주 {usd(tr.price)}
+                {tr.side === "buy" ? "샀음" : "팔았음"} {tr.shares}주 {money(tr.price, d.market)}
               </span>
               {tr.realizedPnl != null && (
                 <span className={tr.realizedPnl >= 0 ? "text-up" : "text-down"}>
                   {tr.realizedPnl >= 0 ? "+" : "−"}
-                  {usd(Math.abs(tr.realizedPnl))}
+                  {money(Math.abs(tr.realizedPnl), d.market)}
                 </span>
               )}
             </li>

@@ -71,5 +71,31 @@ export function parseKisMaster(text: string): Map<string, string> {
   return names;
 }
 
-/** 야후 티커: BRK.B → BRK-B */
-export const yahooTicker = (symbol: string) => symbol.replace(/\./g, '-');
+/** 야후 티커: BRK.B → BRK-B. 한국은 거래소 꼬리표를 붙인다 (코스피 005930.KS, 코스닥 247540.KQ) */
+export const yahooTicker = (symbol: string, exchange?: string | null) =>
+  exchange === 'KOSPI' ? `${symbol}.KS` : exchange === 'KOSDAQ' ? `${symbol}.KQ` : symbol.replace(/\./g, '-');
+
+/** 토스 전 종목 목록 한 줄 (/api/v1/stocks/all) */
+export interface TossListedStock {
+  symbol: string;
+  name: string;
+  securityType: string;
+  isCommonShare?: boolean;
+}
+
+/** 토스 전 종목 목록 → symbols 행. 이름은 한글뿐이라 영문명은 따로 붙인다 (없으면 한글명) */
+export function adaptTossListed(
+  rows: TossListedStock[],
+  exchange: 'KOSPI' | 'KOSDAQ',
+  englishName: Map<string, string> = new Map(),
+): (SymbolRow & { nameKo: string })[] {
+  return rows
+    .filter((r) => r.symbol && r.name && (r.securityType === 'STOCK' || r.securityType === 'ETF'))
+    .map((r) => ({
+      symbol: r.symbol,
+      exchange,
+      nameEn: englishName.get(r.symbol) ?? r.name,
+      nameKo: r.name,
+      type: r.securityType === 'ETF' ? ('etf' as const) : ('stock' as const),
+    }));
+}
