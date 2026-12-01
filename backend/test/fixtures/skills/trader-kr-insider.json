@@ -1,0 +1,97 @@
+{
+ "now": "2026-12-01 22:50",
+ "days": [
+  "2026-11-30",
+  "2026-12-01"
+ ],
+ "market": false,
+ "all": true,
+ "symbols": [
+  {
+   "symbol": "005930",
+   "name": null,
+   "from": "--symbols"
+  }
+ ],
+ "missing": [],
+ "items": [
+  {
+   "rcept_no": "20261201000371",
+   "date": "2026-12-01",
+   "symbol": "005930",
+   "name": "삼성전자",
+   "report": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "kind": "소유상황",
+   "fix": false,
+   "reporter": "최정현",
+   "market": "유가",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000371",
+   "seen": false,
+   "type": "신규",
+   "reporter_type": "개인(국내)",
+   "relation": "임원 비등기임원 상무",
+   "rows": [
+    {
+     "reason": "신규선임(+)",
+     "date": "2026-11-24",
+     "kind": "보통주",
+     "before": null,
+     "change": 362,
+     "after": 362,
+     "price": null,
+     "plan_date": null
+    }
+   ],
+   "net": {
+    "보통주": 362
+   },
+   "after": {
+    "보통주": 362
+   },
+   "market_rows": 0,
+   "market_amount": null,
+   "last_change": "2026-11-24",
+   "weekdays_to_filing": 5
+  },
+  {
+   "rcept_no": "20261201000315",
+   "date": "2026-12-01",
+   "symbol": "005930",
+   "name": "삼성전자",
+   "report": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "kind": "소유상황",
+   "fix": false,
+   "reporter": "박현아",
+   "market": "유가",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000315",
+   "seen": false,
+   "type": "신규",
+   "reporter_type": "개인(국내)",
+   "relation": "임원 비등기임원 상무",
+   "rows": [
+    {
+     "reason": "신규보고(+)",
+     "date": "2026-11-24",
+     "kind": "보통주",
+     "before": null,
+     "change": 1720,
+     "after": 1720,
+     "price": null,
+     "plan_date": null
+    }
+   ],
+   "net": {
+    "보통주": 1720
+   },
+   "after": {
+    "보통주": 1720
+   },
+   "market_rows": 0,
+   "market_amount": null,
+   "last_change": "2026-11-24",
+   "weekdays_to_filing": 5
+  }
+ ],
+ "read": 5,
+ "unread": true
+}

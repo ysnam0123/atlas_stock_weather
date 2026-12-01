@@ -583,10 +583,15 @@ export class MyService {
   // ── 종목 소식 (Phase 3): 뉴스·공시, 분기 실적, 의원 거래 신고 ──
 
   async intel(symbol: string) {
-    await this.requireSymbol(symbol);
+    const info = await this.requireSymbol(symbol);
     const since = (days: number) => new Date(Date.now() - days * DAY_MS);
-    const [news, facts, trades] = await Promise.all([
-      this.prisma.newsItem.findMany({ where: { symbol, publishedAt: { gte: since(30) } }, orderBy: { publishedAt: 'desc' }, take: 30 }),
+    // 임원·주요주주 보고는 많아서(삼성전자 30일에 70건 넘게) 공시 목록과 따로 받는다
+    const [news, facts, trades, insider] = await Promise.all([
+      this.prisma.newsItem.findMany({
+        where: { symbol, kind: { not: 'insider' }, publishedAt: { gte: since(30) } },
+        orderBy: { publishedAt: 'desc' },
+        take: 30,
+      }),
       this.prisma.earningsFact.findMany({ where: { symbol }, orderBy: { periodEnd: 'desc' }, take: 6 }),
       this.prisma.congressTrade.findMany({
         where: { ticker: symbol, doc: { filed: { gte: since(120) } } },
@@ -594,10 +599,25 @@ export class MyService {
         orderBy: { doc: { filed: 'desc' } },
         take: 30,
       }),
+      this.prisma.newsItem.findMany({
+        where: { symbol, kind: 'insider', publishedAt: { gte: since(60) } },
+        // high가 normal보다 먼저 (글자 순), 그 안에서 최근 순
+        orderBy: [{ importance: 'asc' }, { publishedAt: 'desc' }],
+        take: 40,
+      }),
     ]);
     const members = await lookupMembers(this.prisma, trades.map((t) => t.doc.district));
     return {
       symbol,
+      market: info.market,
+      insider: insider.map((n) => ({
+        id: n.id,
+        title: n.title,
+        importance: n.importance,
+        summary: n.summary,
+        url: n.url,
+        publishedAt: n.publishedAt.toISOString(),
+      })),
       news: news.map((n) => ({
         id: n.id,
         kind: n.kind,

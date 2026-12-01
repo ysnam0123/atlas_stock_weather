@@ -8,6 +8,7 @@ import { EARNINGS_CALENDAR, EarningsCalendarJob } from './jobs/earnings-calendar
 import { JobsModule } from './jobs/jobs.module.js';
 import { MARKET_DAILY, MarketDailyJob } from './jobs/market-daily.job.js';
 import { PRICES_DAILY, PRICES_DAILY_KR, PricesService } from './jobs/prices.service.js';
+import { STOCK_INTEL_KR, StockIntelKrJob } from './jobs/stock-intel-kr.job.js';
 import { STOCK_INTEL, StockIntelJob } from './jobs/stock-intel.job.js';
 import { PREMARKET_SNAPSHOT, PremarketJob } from './jobs/premarket.job.js';
 import { SYMBOLS_KR, SymbolsKrJob } from './jobs/symbols-kr.job.js';
@@ -32,6 +33,7 @@ const jobs: Record<string, () => Promise<unknown>> = {
   [EARNINGS_CALENDAR]: () => app.get(EarningsCalendarJob).run(),
   [COMMENTARY_DAILY]: () => app.get(CommentaryJob).run(),
   [STOCK_INTEL]: () => app.get(StockIntelJob).run(),
+  [STOCK_INTEL_KR]: () => app.get(StockIntelKrJob).run(),
   [PREMARKET_SNAPSHOT]: () => app.get(PremarketJob).run(),
 };
 

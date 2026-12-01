@@ -7,6 +7,7 @@ import { MARKET_DAILY, MarketDailyJob } from '../jobs/market-daily.job.js';
 import { EARNINGS_CALENDAR, EarningsCalendarJob } from '../jobs/earnings-calendar.job.js';
 import { PRICES_DAILY, PRICES_DAILY_KR, PricesService } from '../jobs/prices.service.js';
 import { PREMARKET_SNAPSHOT, PremarketJob } from '../jobs/premarket.job.js';
+import { STOCK_INTEL_KR, StockIntelKrJob } from '../jobs/stock-intel-kr.job.js';
 import { STOCK_INTEL, StockIntelJob } from '../jobs/stock-intel.job.js';
 import { SYMBOLS_KR, SymbolsKrJob } from '../jobs/symbols-kr.job.js';
 import { SYMBOLS_WEEKLY, SymbolsWeeklyJob } from '../jobs/symbols-weekly.job.js';
@@ -39,6 +40,9 @@ const SYMBOLS_WEEKLY_SLOT: Slot = { days: [0], times: ['09:00'] };
 const PRICES_DAILY_KR_SLOT: Slot = { days: [1, 2, 3, 4, 5], times: ['16:30'] };
 const SYMBOLS_KR_SLOT: Slot = { days: [0], times: ['09:10'] };
 
+/** 한국 종목 소식(DART): 공시는 장중에도 나오지만 대부분 18시 전에 들어온다. 평일 18:30에 하루치를 받는다 */
+const STOCK_INTEL_KR_SLOT: Slot = { days: [1, 2, 3, 4, 5], times: ['18:30'] };
+
 /**
  * 저녁 프리마켓 스냅샷: 한국 월~금 21:30. 미국 장 시작 전(겨울 23:30, 여름 22:30 KST)이라 두 계절 다 프리마켓 시간이다.
  * 오늘 밤 미국장이 휴장이면 건너뛴다
@@ -67,6 +71,7 @@ export class SchedulerService implements OnApplicationBootstrap {
     private readonly earnings: EarningsCalendarJob,
     private readonly commentary: CommentaryJob,
     private readonly stockIntel: StockIntelJob,
+    private readonly stockIntelKr: StockIntelKrJob,
     private readonly premarket: PremarketJob,
   ) {}
 
@@ -100,6 +105,7 @@ export class SchedulerService implements OnApplicationBootstrap {
       await this.ensure(COMMENTARY_DAILY, MARKET_DAILY_SLOT, () => this.commentary.run());
       // 내 종목 소식: 뉴스·공시, 분기 실적, 의원 거래 신고
       await this.ensure(STOCK_INTEL, MARKET_DAILY_SLOT, () => this.stockIntel.run());
+      await this.ensure(STOCK_INTEL_KR, STOCK_INTEL_KR_SLOT, () => this.stockIntelKr.run());
       await this.ensure(PREMARKET_SNAPSHOT, PREMARKET_SLOT, () => this.premarket.run(), PREMARKET_LATE_MS);
       await this.ensure(BACKFILL_UPTREND, BACKFILL_UPTREND_SLOT, () => this.backfillUptrend.run());
       await this.ensure(SYMBOLS_WEEKLY, SYMBOLS_WEEKLY_SLOT, () => this.symbolsWeekly.run());

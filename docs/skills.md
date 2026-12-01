@@ -83,7 +83,8 @@ Phase 9에서 쓴다. 키는 `.env`의 `DART_API_KEY`, `KRX_API_KEY`이고, 스�
 - **일봉은 KRX만 쓴다.** 토스증권 일봉 종가는 20:00 NXT 애프터마켓 가격이라 정규장 종가와 다르다(절대 규칙 6).
 - **토스증권 Open API** (`TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET`, 2026-12-01 발급): 실시간 현재가(화면 참고용), 스캔 후보(거래대금 순위)와 보통주·거래정지·투자경고 필터, 장 운영 정보. 조회(GET)만 부르고 주문·정정·취소 API는 부르지 않는다. 허용 IP에 이 컴퓨터의 공인 IP를 등록해야 하고(바뀌면 403), 클라이언트당 토큰이 하나만 유효하다. 자료는 본인 매매 목적 전용이라 캐시를 커밋하거나 남에게 보여주지 않는다
 - KRX 일별매매정보는 `basDd` 하루 호출에 코스피·코스닥 전 종목이 온다. 한국 시장 날씨(시장 폭, 상승추세 비율)는 이걸로 백엔드에서 직접 계산한다(pykrx 불필요). 자료는 다음 날 08:00 KST에 올라온다. 키당 하루 10,000건
-- 스크립트가 작업 폴더의 `trader-kr/`에 상태·캐시를 쓴다. `reports/<runId>/`를 작업 폴더로 실행하고, 중복 제거는 ④처럼 DB에서 한다
+- 스크립트가 작업 폴더(레포 루트)의 `trader-kr/`에 캐시를 쓴다(.gitignore). `--all --dry-run`으로 상태 파일은 쓰지 않고, 중복 제거는 DB 접수번호(`dart:<rcept_no>`)로 한다
+- 저장 (A4): 공시는 `news_items` kind `dart`(제목이 한국어라 번역 안 함, 스킬의 ! 표시는 중요), 임원·주요주주 보고는 kind `insider`(장내 매매·거래계획이면 중요), 분기 실적은 `earnings_facts`(원)
 - KRX 키는 유가증권·코스닥 "일별매매정보"와 "종목기본정보"를 각각 이용신청해야 한다(승인 약 1일)
 - 참고만 한 것: [jjlabsio/korea-stock-mcp](https://github.com/jjlabsio/korea-stock-mcp)(MCP 서버라 헤드리스 Claude 허용 툴 규칙과 맞지 않음, API 호출 참고용), [NomaDamas/k-skill](https://github.com/NomaDamas/k-skill) `korean-stock-search`(제3자 프록시 경유, 일괄 수집·DB 구축 금지 조건이 매일 저장과 충돌)
 

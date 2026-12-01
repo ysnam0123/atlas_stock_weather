@@ -552,7 +552,7 @@ export interface HomeIntelNews {
   nameEn: string;
   nameKo: string | null;
   tracked: 'holding' | 'watch';
-  kind: 'headline' | 'sec';
+  kind: 'headline' | 'sec' | 'dart' | 'insider';
   /** 한국어 번역이 있으면 번역 */
   title: string;
   url: string;
@@ -583,9 +583,12 @@ export interface HomeCongressFlow {
 
 export interface StockIntel {
   symbol: string;
+  /** 미국: 뉴스·SEC 공시, 분기 실적(SEC, 달러), 의원 거래. 한국: DART 공시, 분기 실적(DART, 원), 임원·주요주주 보고 */
+  market: Market;
   news: {
     id: string;
-    kind: 'headline' | 'sec';
+    /** headline 뉴스 | sec SEC 공시 | dart DART 공시 */
+    kind: 'headline' | 'sec' | 'dart';
     source: string;
     title: string;
     titleKo: string | null;
@@ -614,6 +617,17 @@ export interface StockIntel {
     tradeDate: string | null;
     filed: string;
     owner: string | null;
+  }[];
+  /** 한국 종목의 임원·주요주주 소유상황·거래계획 보고 (60일). 미국 종목은 빈 배열 */
+  insider: {
+    id: string;
+    title: string;
+    /** 장내 매매가 있거나 거래계획이면 high */
+    importance: 'high' | 'normal' | null;
+    /** 장내 거래 금액 한 줄 */
+    summary: string | null;
+    url: string;
+    publishedAt: string;
   }[];
 }
 

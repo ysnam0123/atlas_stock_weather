@@ -1,11 +1,11 @@
 "use client";
 
-import type { StockIntel } from "@atlas/contracts";
+import type { Market, StockIntel } from "@atlas/contracts";
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
-import { formatKstDateTime } from "@/shared/lib/time";
+import { formatKstDate, formatKstDateTime } from "@/shared/lib/time";
 import { Sheet } from "@/shared/ui/sheet";
-import { displayName } from "./format";
+import { displayName, money } from "@/shared/lib/format";
 import { useStockIntel } from "./use-my";
 
 export interface InfoTarget {
@@ -14,20 +14,31 @@ export interface InfoTarget {
   nameEn: string;
 }
 
-type Tab = "news" | "earnings" | "congress";
-const TABS: { key: Tab; label: string }[] = [
-  { key: "news", label: "뉴스·공시" },
-  { key: "earnings", label: "분기 실적" },
-  { key: "congress", label: "의원 거래" },
-];
+type Tab = "news" | "earnings" | "people";
+/** 세 번째 탭: 미국은 하원 의원 거래 신고, 한국은 임원·주요주주 보고 */
+const TABS: Record<Market, { key: Tab; label: string }[]> = {
+  us: [
+    { key: "news", label: "뉴스·공시" },
+    { key: "earnings", label: "분기 실적" },
+    { key: "people", label: "의원 거래" },
+  ],
+  kr: [
+    { key: "news", label: "공시" },
+    { key: "earnings", label: "분기 실적" },
+    { key: "people", label: "임원·주요주주" },
+  ],
+};
 
-/** 달러 큰 수: 96,221,000,000 → "$96.2B" */
-const bigUsd = (n: number | null) =>
-  n == null ? "—" : Math.abs(n) >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : `$${(n / 1e6).toFixed(0)}M`;
+/** 큰 금액: 달러 96,221,000,000 → "$96.2B", 원 195,253,209,000,000 → "195.3조원" */
+function bigMoney(n: number | null, market: Market) {
+  if (n == null) return "—";
+  if (market === "kr") return Math.abs(n) >= 1e12 ? `${(n / 1e12).toFixed(1)}조원` : `${Math.round(n / 1e8).toLocaleString("ko-KR")}억원`;
+  return Math.abs(n) >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : `$${(n / 1e6).toFixed(0)}M`;
+}
 const signedPct = (n: number | null) => (n == null ? "—" : `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}%`);
 const TRADE_KO: Record<string, string> = { P: "매수", S: "매도", "S (partial)": "일부 매도", E: "교환" };
 
-/** 종목 하나의 소식: 최근 30일 뉴스·SEC 공시, 최근 6개 분기 실적, 120일 안 의원 거래 신고 */
+/** 종목 하나의 소식. 미국: 30일 뉴스·SEC 공시, 6개 분기 실적, 120일 의원 거래. 한국: 30일 DART 공시, 6개 분기 실적, 60일 임원·주요주주 보고 */
 export function StockInfoSheet({ target, onClose }: { target: InfoTarget | null; onClose: () => void }) {
   return (
     <Sheet
@@ -53,7 +64,7 @@ function Body({ symbol }: { symbol: string }) {
   return (
     <div>
       <div role="tablist" aria-label="소식 종류" className="flex w-fit gap-1 rounded-full bg-surface p-1">
-        {TABS.map((t) => (
+        {TABS[data?.market ?? "us"].map((t) => (
           <button
             key={t.key}
             type="button"
@@ -78,6 +89,8 @@ function Body({ symbol }: { symbol: string }) {
           <News data={data} />
         ) : tab === "earnings" ? (
           <Earnings data={data} />
+        ) : data.market === "kr" ? (
+          <Insider data={data} />
         ) : (
           <Congress data={data} />
         )}
@@ -91,7 +104,12 @@ function Empty({ children }: { children: React.ReactNode }) {
 }
 
 function News({ data }: { data: StockIntel }) {
-  if (!data.news.length) return <Empty>최근 30일 동안 이 종목 이름이 나온 기사나 SEC 공시가 없어요.</Empty>;
+  if (!data.news.length)
+    return (
+      <Empty>
+        {data.market === "kr" ? "최근 30일 동안 이 종목의 DART 공시가 없어요." : "최근 30일 동안 이 종목 이름이 나온 기사나 SEC 공시가 없어요."}
+      </Empty>
+    );
   return (
     <ul className="-mx-2">
       {data.news.map((n) => (
@@ -124,7 +142,14 @@ function News({ data }: { data: StockIntel }) {
 }
 
 function Earnings({ data }: { data: StockIntel }) {
-  if (!data.earnings.length) return <Empty>SEC에 분기 재무제표가 없는 종목이에요. ETF나 미국 밖 회사는 없을 수 있어요.</Empty>;
+  if (!data.earnings.length)
+    return (
+      <Empty>
+        {data.market === "kr"
+          ? "DART에 분기 재무제표가 없는 종목이에요. ETF는 없어요. 처음 추가한 종목은 오늘 저녁 6시 30분 소식 수집 뒤에 보여요."
+          : "SEC에 분기 재무제표가 없는 종목이에요. ETF나 미국 밖 회사는 없을 수 있어요."}
+      </Empty>
+    );
   return (
     <>
       <div className="-mx-1 overflow-x-auto">
@@ -146,10 +171,10 @@ function Earnings({ data }: { data: StockIntel }) {
                   {e.fiscal}
                   {e.derived && <span className="text-text-muted">*</span>}
                 </td>
-                <td className="px-1 py-2.5 text-right">{bigUsd(e.revenue)}</td>
+                <td className="px-1 py-2.5 text-right">{bigMoney(e.revenue, data.market)}</td>
                 <td className="px-1 py-2.5 text-right">{signedPct(e.revenueYoy)}</td>
                 <td className="px-1 py-2.5 text-right">{e.operatingMargin == null ? "—" : `${e.operatingMargin.toFixed(1)}%`}</td>
-                <td className="px-1 py-2.5 text-right">{e.epsDiluted == null ? "—" : `$${e.epsDiluted.toFixed(2)}`}</td>
+                <td className="px-1 py-2.5 text-right">{e.epsDiluted == null ? "—" : money(e.epsDiluted, data.market)}</td>
                 <td className="px-1 py-2.5 text-right">{signedPct(e.epsYoy)}</td>
               </tr>
             ))}
@@ -157,7 +182,8 @@ function Earnings({ data }: { data: StockIntel }) {
         </table>
       </div>
       <p className="mt-3 text-[12px] leading-[1.5] text-text-muted">
-        증가율은 1년 전 같은 분기와 비교해요. * 표시는 연간 실적에서 앞 세 분기를 빼서 만든 4분기 값이에요. 출처: SEC 재무제표(XBRL).
+        증가율은 1년 전 같은 분기와 비교해요. * 표시는 연간 실적에서 앞 세 분기를 빼서 만든 4분기 값이에요. 출처:{" "}
+        {data.market === "kr" ? "DART 분기·반기·사업보고서(연결 우선)" : "SEC 재무제표(XBRL)"}.
       </p>
     </>
   );
@@ -210,6 +236,39 @@ function Congress({ data }: { data: StockIntel }) {
       <p className="mt-3 text-[12px] leading-[1.5] text-text-muted">
         미국 하원 공개 신고(STOCK Act)예요. 거래 뒤 최대 45일 늦게 신고되고, 금액은 범위로만 나와요. 내부 정보가 아니에요.
         소속 위원회가 그 회사 업종을 다루면(예: 군사위원회와 방산주) 눈여겨볼 만해요.
+      </p>
+    </>
+  );
+}
+
+/** 한국 종목: 임원·주요주주 소유상황·거래계획 보고 (DART). 장내 매매나 거래계획이 먼저 */
+function Insider({ data }: { data: StockIntel }) {
+  if (!data.insider.length) return <Empty>최근 60일 동안 이 종목의 임원·주요주주 보고가 없어요.</Empty>;
+  const traded = data.insider.filter((n) => n.importance === "high").length;
+  return (
+    <>
+      <p className="mb-2 rounded-lg bg-surface px-3 py-2 text-[14px] leading-[1.5]">
+        최근 60일 보고 {data.insider.length}건{traded ? `, 그중 장내 매매나 거래계획 ${traded}건` : ", 장내 매매나 거래계획은 없어요"}.
+      </p>
+      <ul className="-mx-2">
+        {data.insider.map((n) => (
+          <li key={n.id} className="border-b border-border last:border-b-0">
+            <a href={n.url} target="_blank" rel="noopener noreferrer" className="flex gap-3 rounded-xl px-2 py-3 hover:bg-surface">
+              <span className="min-w-0 flex-1">
+                {n.importance === "high" && <span className="rounded-md bg-primary-tint px-1.5 py-0.5 text-[11px] text-primary-text">장내 매매·계획</span>}
+                <span className="mt-1 block text-[14px] leading-[1.45]">{n.title}</span>
+                <span className="mt-0.5 block text-[12px] text-text-muted">
+                  {/* DART 접수는 날짜만 있다 */}
+                  {formatKstDate(new Date(n.publishedAt))} 접수{n.summary && `, ${n.summary}`}
+                </span>
+              </span>
+              <ExternalLink size={16} className="mt-1 shrink-0 text-text-muted" aria-label="원문 열기" />
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-[12px] leading-[1.5] text-text-muted">
+        임원과 주요주주가 주식을 사고판 뒤(또는 사기 30일 전에) 공개로 내는 보고예요. 미공개 정보가 아니에요. 출처: DART.
       </p>
     </>
   );

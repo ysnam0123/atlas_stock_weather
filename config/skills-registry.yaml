@@ -109,6 +109,29 @@ skills:
     output: stdout
     timeoutSec: 300
 
+  # ⑤ 한국 종목 소식 (Phase 9 A4, DART_API_KEY). 실행 폴더(레포 루트)의 trader-kr/에 캐시를 둔다 (.gitignore)
+  # 이미 본 것까지 다 받고(--all) 상태 파일은 건드리지 않는다(--dry-run). 중복은 DB 접수번호로 거른다
+  trader-kr-news:
+    runtime: python3
+    script: vendor/day-trader-skill-kr/trader-kr-news/news.py
+    args: [--all, --dry-run, --days, '14', --json, --symbols]
+    output: stdout
+    timeoutSec: 300
+
+  trader-kr-earnings:
+    runtime: python3
+    script: vendor/day-trader-skill-kr/trader-kr-earnings/earnings.py
+    args: [--quarters, '6', --json]
+    output: stdout
+    timeoutSec: 300
+
+  trader-kr-insider:
+    runtime: python3
+    script: vendor/day-trader-skill-kr/trader-kr-insider/insider.py
+    args: [--all, --dry-run, --days, '30', --max-read, '30', --json, --symbols]
+    output: stdout
+    timeoutSec: 300
+
   # 미국 하원 의원 주식 거래 신고(PTR). 문서 목록만. 각 문서는 ptr.py fetch로 따로 읽는다 (pdftotext 필요)
   trader-pelosi-index:
     runtime: python3
