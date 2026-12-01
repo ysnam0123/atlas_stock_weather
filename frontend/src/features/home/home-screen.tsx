@@ -12,7 +12,7 @@ import { Segmented } from "@/shared/ui/segmented";
 import { buildActions } from "./actions";
 import { AiCandidatesPanel } from "./ai-candidates-panel";
 import { BriefingFooter } from "./briefing-footer";
-import { CapitalSheet } from "./capital-sheet";
+import { CapitalSheet } from "@/features/my/capital-sheet";
 import { MarketSummaryPanel } from "./market-summary-panel";
 import { MyStocksPanel } from "./my-stocks-panel";
 import { SchedulePanel } from "./schedule-panel";

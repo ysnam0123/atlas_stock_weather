@@ -87,6 +87,8 @@ const SIGNAL_SCHEMA = {
 
 /**
  * Phase 4 Claude 해설. 장 날짜마다 한 번 (이미 있으면 건너뛴다).
+ * 단, 같은 장 날짜의 판정이 해설 뒤에 다시 계산됐으면(13:30 뒤 18:00 실행) 새 숫자로 다시 쓴다.
+ * 예전엔 첫 판정 숫자가 해설에 남아 화면 숫자와 달랐다 (2026-12-01).
  * 1) 시장 해설 + "왜 이런 날씨인가" 3줄  2) 그날 AI 신호 한 줄 해설 (매수·보류·매도 전부 + 관찰 상위 10개)
  * 실패해도 화면은 해설 없이 그대로 보인다 (절대 규칙 4).
  */
@@ -111,7 +113,10 @@ export class CommentaryJob {
       const market = await this.marketInput();
       if (!market) {
         notes.push('시장 판정이 없어 건너뜀');
-      } else if (await this.prisma.commentary.findUnique({ where: { market_tradeDate: { market: 'us', tradeDate: market.date } } })) {
+      } else if (
+        ((await this.prisma.commentary.findUnique({ where: { market_tradeDate: { market: 'us', tradeDate: market.date } } }))?.createdAt ?? 0) >=
+        market.updatedAt
+      ) {
         notes.push(`${market.input.tradeDate} 시장 해설은 이미 있음`);
       } else {
         try {
@@ -120,18 +125,20 @@ export class CommentaryJob {
             prompt: `어젯밤 미국 시장 판정 결과예요. 이 값으로 해설을 써 주세요.\n\n${JSON.stringify(market.input, null, 1)}`,
             schema: MARKET_SCHEMA,
           });
-          await this.prisma.commentary.create({
-            data: {
-              market: 'us',
-              tradeDate: market.date,
-              headline: r.data.headline.trim(),
-              summary: r.data.summary.map((s) => s.trim()),
-              why: r.data.why.map((s) => s.trim()),
-              model: r.model,
-              inputTokens: r.inputTokens,
-              outputTokens: r.outputTokens,
-              costUsd: r.costUsd,
-            },
+          const data = {
+            headline: r.data.headline.trim(),
+            summary: r.data.summary.map((s) => s.trim()),
+            why: r.data.why.map((s) => s.trim()),
+            model: r.model,
+            inputTokens: r.inputTokens,
+            outputTokens: r.outputTokens,
+            costUsd: r.costUsd,
+            createdAt: new Date(),
+          };
+          await this.prisma.commentary.upsert({
+            where: { market_tradeDate: { market: 'us', tradeDate: market.date } },
+            create: { market: 'us', tradeDate: market.date, ...data },
+            update: data,
           });
           cost += r.costUsd ?? 0;
           tokensIn += r.inputTokens;
@@ -215,6 +222,8 @@ export class CommentaryJob {
 
     return {
       date: latest.tradeDate,
+      /** 판정이 마지막으로 다시 계산된 시각. 해설이 이보다 오래됐으면 다시 쓴다 */
+      updatedAt: latest.updatedAt,
       input: {
         tradeDate: day(latest.tradeDate),
         weather: CONDITION_KO[latest.condition ?? ''] ?? null,

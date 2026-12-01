@@ -1,4 +1,4 @@
-import { CloudSun, House, LayoutGrid, NotebookPen, Star, Swords, type LucideIcon } from "lucide-react";
+import { CloudSun, House, NotebookPen, Star, Swords, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
@@ -15,7 +15,6 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/", label: "홈", icon: House },
       { href: "/market", label: "시장", icon: CloudSun },
-      { href: "/sectors", label: "섹터 지도", icon: LayoutGrid },
     ],
   },
   {
@@ -28,7 +27,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
 ];
 
-/** 모바일 탭바 순서 (5개). 섹터 지도는 시장 화면에서 들어간다 */
+/** 모바일 탭바 순서 (5개) */
 export const NAV: NavItem[] = ["/", "/market", "/ai", "/my", "/records"].map(
   (href) => NAV_GROUPS.flatMap((g) => g.items).find((i) => i.href === href)!,
 );

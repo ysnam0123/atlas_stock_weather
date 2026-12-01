@@ -425,22 +425,6 @@ model CongressTrade {
 
 // ── Phase 7: 저녁 프리마켓 스냅샷 (하루 1회, 기준 시각 표시. 실시간 아님) ──
 
-model PremarketSnapshot {
-  id          String   @id @default(uuid())
-  symbol      String
-  /// 그날 열릴 미국 장 날짜 (뉴욕)
-  sessionDate DateTime @db.Date
-  takenAt     DateTime @db.Timestamptz
-  /// 프리마켓 마지막 체결가와 그 시각
-  price       Float
-  priceAt     DateTime @db.Timestamptz
-  /// 전날 정규장 종가
-  prevClose   Float
-
-  @@unique([symbol, sessionDate])
-  @@map("premarket_snapshots")
-}
-
 // ── Phase 6: 깊게 분석 (버튼을 누를 때만, Claude) ──
 
 /// 종목 리포트 한 번 = 작업 하나. running → success | failed. 입력(스크립트 계산값)과 Claude 출력을 통째로 남긴다

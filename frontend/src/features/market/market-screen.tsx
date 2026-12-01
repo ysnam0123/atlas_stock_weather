@@ -2,20 +2,20 @@
 
 import { useHome } from "@/features/home/use-home";
 import { inView, MARKET_VIEW_OPTIONS, useMarketView } from "@/shared/store/market-view";
-import { LinkCapsule } from "@/shared/ui/capsule";
 import { Panel } from "@/shared/ui/panel";
 import { Segmented } from "@/shared/ui/segmented";
 import { SectionTitle } from "@/shared/ui/section-title";
 import { ClearConditions } from "./clear-conditions";
 import { ScoreLine } from "./score-line";
 import { SectorHeatmap } from "./sector-heatmap";
-import { SectorRanking } from "./sector-ranking";
+import { SectorBoard } from "./sector-board";
 import { UptrendChart } from "./uptrend-chart";
 import { WeatherPanel } from "./weather-panel";
 import { WhyPanel } from "./why-panel";
 
 /**
- * 시장 (2026-12-01 홈에서 분리): 날씨 → 섹터 순위 → 흐름(상승추세 비율, 섹터 순위 흐름) → 왜 이런 날씨인가 → 다시 맑아지려면.
+ * 시장 (2026-12-01 홈에서 분리): 날씨·흐름(상승추세 비율, 섹터 순위 흐름) | 왜 이런 날씨인가·다시 맑아지려면 → 섹터(국면 네 칸, 전체 순위).
+ * 예전 섹터 지도(/sectors)를 여기 합쳤다.
  * 홈은 요약만 두고, 여기서 판정의 근거를 본다. 홈의 "섹터 순위와 흐름", "왜 …일까" 링크가 #sectors, #why로 온다.
  */
 export function MarketScreen() {
@@ -51,29 +51,25 @@ export function MarketScreen() {
       )}
 
       {inView("us", view) && (
-        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5">
-          <div className="flex min-w-0 flex-col gap-4">
-            <WeatherPanel weather={weather} history={data.history} />
-            <Panel id="sectors" className="scroll-mt-6">
-              <SectorRanking sectors={data.sectors} />
-            </Panel>
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-4">
-            <Panel aria-labelledby="flow-title">
-              <SectionTitle id="flow-title">흐름</SectionTitle>
-              <div className="mt-4 space-y-10">
-                {data.history.length > 1 ? (
-                  <UptrendChart history={data.history} median={weather?.uptrendMedian ?? null} />
-                ) : (
-                  <p className="text-[15px] text-text-muted">상승추세 이력 데이터 없음</p>
-                )}
-                {data.sectorHistory ? <SectorHeatmap data={data.sectorHistory} /> : <p className="text-[15px] text-text-muted">섹터 이력 데이터 없음</p>}
-              </div>
-            </Panel>
+        <>
+          <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5">
+            <div className="flex min-w-0 flex-col gap-4">
+              <WeatherPanel weather={weather} history={data.history} />
+              <Panel aria-labelledby="flow-title">
+                <SectionTitle id="flow-title">흐름</SectionTitle>
+                <div className="mt-4 space-y-10">
+                  {data.history.length > 1 ? (
+                    <UptrendChart history={data.history} median={weather?.uptrendMedian ?? null} />
+                  ) : (
+                    <p className="text-[15px] text-text-muted">상승추세 이력 데이터 없음</p>
+                  )}
+                  {data.sectorHistory ? <SectorHeatmap data={data.sectorHistory} /> : <p className="text-[15px] text-text-muted">섹터 이력 데이터 없음</p>}
+                </div>
+              </Panel>
+            </div>
 
             {weather && (
-              <>
+              <div className="flex min-w-0 flex-col gap-4">
                 <Panel id="why" className="scroll-mt-6 space-y-8">
                   <WhyPanel weather={weather} />
                   <ScoreLine weather={weather} />
@@ -81,11 +77,14 @@ export function MarketScreen() {
                 <Panel id="clear" className="scroll-mt-6">
                   <ClearConditions weather={weather} />
                 </Panel>
-              </>
+              </div>
             )}
-            <LinkCapsule href="/sectors">섹터 지도에서 11개 섹터 자세히</LinkCapsule>
           </div>
-        </div>
+
+          <section id="sectors" aria-label="섹터" className="flex scroll-mt-6 flex-col gap-4">
+            <SectorBoard />
+          </section>
+        </>
       )}
     </div>
   );
