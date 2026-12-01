@@ -2,49 +2,38 @@
 
 import { useState } from "react";
 import { useAiDuel } from "@/features/ai/use-ai";
-import { type InfoTarget, StockInfoSheet } from "@/features/my/stock-info-sheet";
+import { latestSignals } from "@/features/ai/signals";
+import { WeatherPanel } from "@/features/market/weather-panel";
 import { useMy } from "@/features/my/use-my";
-import { CARD, MOBILE_CARD } from "@/shared/ui/card";
-import { ActionQueue } from "./action-queue";
-import { AiSignalCard, primaryAccount } from "./ai-signal-card";
+import { inView, MARKET_VIEW_OPTIONS, useMarketView } from "@/shared/store/market-view";
+import { AlertCapsule } from "@/shared/ui/capsule";
+import { Panel } from "@/shared/ui/panel";
+import { Segmented } from "@/shared/ui/segmented";
+import { buildActions } from "./actions";
+import { AiCandidatesPanel } from "./ai-candidates-panel";
 import { BriefingFooter } from "./briefing-footer";
 import { CapitalSheet } from "./capital-sheet";
-import { CommentaryCard } from "./commentary-card";
-import { IntelFeed } from "./intel-feed";
-import { MarketDetail } from "./market-detail";
-import { MarketPosture } from "./market-posture";
-import { PremarketCard } from "./premarket-card";
-import { Positions } from "./positions";
-import { ScheduleCard } from "./schedule-card";
-import { SectorRanking } from "./sector-ranking";
+import { MarketSummaryPanel } from "./market-summary-panel";
+import { MyStocksPanel } from "./my-stocks-panel";
+import { SchedulePanel } from "./schedule-panel";
 import { useHome, useRunMarketDaily } from "./use-home";
-import { WatchCard } from "./watch-card";
-import { WeekCard } from "./week-card";
-import { homeMode } from "@/shared/lib/time";
 
-/** 근거를 펼친 뒤 그 자리로 내려간다. 움직임 줄이기 설정이면 바로 이동 */
-function scrollToId(id: string) {
-  requestAnimationFrame(() => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById(id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-  });
-}
+/** 처음엔 이만큼만 보이고 나머지는 "n개 더" */
+const ALERTS_SHOWN = 3;
 
 /**
- * 트레이더 홈 (docs/frontend.md "홈 구성"). 트레이더가 아침에 묻는 순서대로:
- * 시장 자세 → Claude 해설 → 오늘 할 일 → 보유 종목 → 내 종목 소식 → AI 신호 → 관심 → 일정 → 섹터 → 흐름과 근거.
- * 시간대(homeMode): 저녁엔 오늘 밤 프리마켓, 주말엔 이번 주 정리를 오른쪽 열 맨 위에.
- * 데스크톱: 가운데 큰 패널 + 오른쪽 카드 열(시간대 카드, 해설, 관심, 일정). 모바일: 카드가 위 순서로 쌓인다.
- * 모바일 순서를 맞추려고 패널과 오른쪽 열은 모바일에서 display: contents로 풀고 order로 줄 세운다.
+ * 홈 (docs/frontend.md 홈 구성, 2026-12-01 캡슐 톤): 날씨 → 지금 볼 것 → 내 종목/관심 종목 → AI 매수 후보 → 시장 요약 → 일정.
+ * 모바일은 이 순서로 한 줄, 데스크톱은 왼쪽(날씨~AI 후보)과 오른쪽(시장, 일정) 두 칸.
+ * 섹터 순위·흐름·근거는 시장 화면으로 옮겼다. 맨 위 전환으로 미국·한국만 따로 볼 수 있다.
  */
 export function HomeScreen() {
   const { data, isPending, isError, refetch } = useHome();
-  // 내 종목은 따로 받는다. 실패해도 시장 화면은 그대로 (절대 규칙 4)
+  // 내 종목·AI는 따로 받는다. 하나가 실패해도 나머지는 그대로 (절대 규칙 4)
   const my = useMy();
   const ai = useAiDuel();
-  const [detailOpen, setDetailOpen] = useState(false);
+  const { view, setView } = useMarketView();
   const [capitalOpen, setCapitalOpen] = useState(false);
-  const [info, setInfo] = useState<InfoTarget | null>(null);
+  const [allAlerts, setAllAlerts] = useState(false);
 
   if (isPending) return <HomeSkeleton />;
   if (isError) return <ServerDown onRetry={() => refetch()} />;
@@ -52,123 +41,114 @@ export function HomeScreen() {
 
   // 데이터가 온 뒤에만 현재 시각을 읽는다 (프리렌더 때는 여기까지 오지 않는다)
   const now = new Date();
-  const mode = homeMode(now);
-  const { weather } = data;
-  const openCapital = () => setCapitalOpen(true);
+  const signals = latestSignals(ai.data);
+  const showUs = inView("us", view);
+  const actions = buildActions({
+    weather: data.weather,
+    my: my.data && {
+      ...my.data,
+      holdings: my.data.holdings.filter((h) => inView(h.market, view)),
+    },
+    aiSignals: showUs ? signals : [],
+    earnings: showUs ? data.earnings : [],
+    congressFlows: showUs ? data.intel.congressFlows : [],
+    now,
+  }).filter((a) => showUs || (a.key !== "market" && a.key !== "exposure"));
+  const alerts = allAlerts ? actions : actions.slice(0, ALERTS_SHOWN);
 
   return (
-    <div className="flex flex-col gap-4 pt-2 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-5 lg:py-5 lg:pr-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-      {/* 가운데 큰 패널 */}
-      <div className="max-lg:contents lg:grid lg:items-start lg:gap-x-12 lg:gap-y-10 lg:rounded-[24px] lg:border lg:border-border lg:bg-surface-raised lg:p-8 lg:shadow-card xl:grid-cols-2">
-        <div className={`${MOBILE_CARD} max-lg:order-1 lg:col-span-full lg:border-b lg:border-border lg:pb-8`}>
-          {weather ? (
-            <MarketPosture weather={weather} my={my.data} now={now} onSetCapital={openCapital} sessionNote={data.sessionNote} />
+    <div className="flex flex-col gap-4 pt-2 lg:p-6">
+      <Segmented label="볼 시장" options={MARKET_VIEW_OPTIONS} value={view} onChange={setView} className="lg:ml-auto lg:w-80" />
+
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {showUs && <WeatherPanel weather={data.weather} history={data.history} />}
+
+          <ul aria-label="지금 볼 것" className="flex flex-col gap-2.5">
+            {data.sessionNote && showUs && (
+              <li>
+                <AlertCapsule
+                  tone="info"
+                  kicker="미국 시장"
+                  text={data.sessionNote.kind === "holiday" ? `${data.sessionNote.name} 휴장이라 새 결과가 없어요` : `${data.sessionNote.name} 조기 폐장한 장이에요`}
+                />
+              </li>
+            )}
+            {inView("kr", view) && (
+              <li>
+                <AlertCapsule tone="info" kicker="한국" text="날씨는 KRX 승인 뒤에 보여요" />
+              </li>
+            )}
+            {alerts.map((a) => (
+              <li key={a.key}>
+                <AlertCapsule
+                  tone={a.tone}
+                  kicker={a.kicker}
+                  text={a.text}
+                  href={a.to && "href" in a.to ? a.to.href : undefined}
+                  onClick={a.to && "sheet" in a.to ? () => setCapitalOpen(true) : undefined}
+                />
+              </li>
+            ))}
+            {actions.length > ALERTS_SHOWN && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setAllAlerts((v) => !v)}
+                  className="pressable min-h-11 w-full rounded-full text-[14px] text-text-secondary"
+                >
+                  {allAlerts ? "접기" : `${actions.length - ALERTS_SHOWN}개 더 보기`}
+                </button>
+              </li>
+            )}
+          </ul>
+
+          <MyStocksPanel my={my.data} failed={my.isError} view={view} sellSignals={signals.filter((s) => s.verdict === "sell")} />
+          {showUs && <AiCandidatesPanel ai={ai.data} failed={ai.isError} condition={data.weather?.condition ?? null} />}
+        </div>
+
+        <aside aria-label="시장과 일정" className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6">
+          {showUs ? (
+            <MarketSummaryPanel home={data} />
           ) : (
-            <p className="text-[17px] text-text-muted">시장 날씨 데이터 없음</p>
+            <Panel aria-label="한국 시장">
+              <h2 className="text-[19px] font-semibold">한국 시장</h2>
+              <p className="mt-2 text-[15px] leading-normal text-text-secondary">KRX 일별 시세 승인을 기다려요. 승인되면 상승추세 비율과 업종 순위가 여기에 붙어요.</p>
+            </Panel>
           )}
-        </div>
-        {/* 데스크톱: 내 종목 소식 | AI 신호, 섹터 순위 | 오늘 할 일. 모바일은 order로 급한 것부터 */}
-        <div className={`${MOBILE_CARD} max-lg:order-5`}>
-          <IntelFeed intel={data.intel} now={now} onInfo={setInfo} />
-        </div>
-        <div className={`${MOBILE_CARD} max-lg:order-6`}>
-          <AiSignalCard ai={ai.data} failed={ai.isError} />
-        </div>
-        <div className={`${MOBILE_CARD} max-lg:order-9`}>
-          <SectorRanking sectors={data.sectors} />
-        </div>
-        <div className={`${MOBILE_CARD} max-lg:order-3`}>
-          <ActionQueue
-            weather={weather}
-            my={my.data}
-            aiSignals={(primaryAccount(ai.data)?.signals ?? []).filter((s) => s.date === primaryAccount(ai.data)?.signals[0]?.date)}
-            earnings={data.earnings}
-            congressFlows={data.intel.congressFlows}
-            premarket={data.premarket}
-            now={now}
-            onInfo={setInfo}
-            onSetCapital={openCapital}
-            onOpenConditions={() => {
-              setDetailOpen(true);
-              scrollToId("clear-title");
-            }}
-          />
-        </div>
-        <div className={`${MOBILE_CARD} max-lg:order-4 lg:col-span-full`}>
-          <Positions my={my.data} failed={my.isError} />
-        </div>
-        <MarketDetail
-          home={data}
-          open={detailOpen}
-          onToggle={() => setDetailOpen((v) => !v)}
-          className={`${MOBILE_CARD} max-lg:order-10 lg:col-span-full lg:border-t lg:border-border lg:pt-8`}
-        />
-        <div className="max-lg:order-11 lg:col-span-full">
-          <BriefingFooter home={data} now={now} />
-        </div>
+          <SchedulePanel home={data} now={now} />
+        </aside>
       </div>
 
-      {/* 오른쪽 카드 열: 스크롤을 따라오고, 화면 높이를 채운다 */}
-      <aside
-        aria-label="해설, 관심 종목, 일정"
-        className="max-lg:contents lg:sticky lg:top-5 lg:flex lg:h-[calc(100dvh-40px)] lg:flex-col lg:gap-5 lg:overflow-y-auto"
-      >
-        {/* 시간대 카드: 주말엔 이번 주 정리, 저녁엔 오늘 밤 프리마켓 */}
-        {mode === "weekend" && data.week ? (
-          <div className={`${CARD} max-lg:order-1`}>
-            <WeekCard data={data.week} />
-          </div>
-        ) : mode === "evening" && data.premarket ? (
-          <div className={`${CARD} max-lg:order-1`}>
-            <PremarketCard data={data.premarket} />
-          </div>
-        ) : null}
-        <div className={`${CARD} max-lg:order-2`}>
-          <CommentaryCard weather={weather} />
-        </div>
-        <div className={`${CARD} max-lg:order-7 lg:flex-1`}>
-          <WatchCard my={my.data} failed={my.isError} onInfo={setInfo} />
-        </div>
-        <div className={`${CARD} max-lg:order-8`}>
-          <ScheduleCard earnings={data.earnings} now={now} />
-        </div>
-      </aside>
-
-      <StockInfoSheet target={info} onClose={() => setInfo(null)} />
+      <BriefingFooter home={data} now={now} />
       <CapitalSheet open={capitalOpen} capital={my.data?.capital ?? null} onClose={() => setCapitalOpen(false)} />
     </div>
   );
 }
 
 function HomeSkeleton() {
-  const block = "rounded-lg bg-text/[0.06] motion-safe:animate-pulse";
+  const block = "rounded-[28px] bg-surface-raised motion-safe:animate-pulse";
   return (
-    <div aria-busy="true" aria-label="불러오는 중" className={`mt-2 lg:m-5 ${CARD} lg:p-8`}>
-      <div className={`h-4 w-28 ${block}`} />
-      <div className={`mt-3 h-14 w-40 ${block}`} />
-      <div className={`mt-4 h-5 w-full ${block}`} />
-      <div className={`mt-10 h-px w-full ${block}`} />
-      <div className={`mt-14 h-6 w-24 ${block}`} />
-      <div className={`mt-3 h-72 w-full rounded-[20px] ${block}`} />
+    <div aria-busy="true" aria-label="불러오는 중" className="flex flex-col gap-4 pt-2 lg:p-6">
+      <div className={`h-11 ${block} !rounded-full lg:ml-auto lg:w-80`} />
+      <div className={`h-56 ${block}`} />
+      <div className={`h-16 ${block} !rounded-full`} />
+      <div className={`h-72 ${block}`} />
     </div>
   );
 }
 
 function ServerDown({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className={`mt-2 lg:m-5 ${CARD} lg:p-8`}>
-      <h1 className="text-[28px] font-light tracking-[-0.02em]">서버에 연결할 수 없어요</h1>
-      <p className="mt-2 text-[15px] leading-[1.5] text-text-secondary">
+    <Panel className="mt-2 lg:m-6">
+      <h1 className="text-[24px] font-semibold tracking-[-0.02em]">서버에 연결할 수 없어요</h1>
+      <p className="mt-2 text-[15px] leading-normal text-text-secondary">
         API 서버가 켜져 있는지 확인해 주세요. 터미널에서 <code>pnpm --filter backend dev</code>
       </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="pressable mt-5 min-h-11 rounded-full bg-surface px-5 text-[15px] font-medium active:bg-border"
-      >
+      <button type="button" onClick={onRetry} className="pressable mt-5 min-h-11 rounded-full bg-surface px-5 text-[15px] font-medium">
         다시 시도
       </button>
-    </div>
+    </Panel>
   );
 }
 
@@ -176,20 +156,18 @@ function StartGuide({ running }: { running: boolean }) {
   const run = useRunMarketDaily();
   const busy = running || run.isPending;
   return (
-    <div className={`mt-2 lg:m-5 ${CARD} lg:p-8`}>
-      <h1 className="text-[28px] font-light tracking-[-0.02em]">아직 분석 결과가 없어요</h1>
-      <p className="mt-2 text-[15px] leading-[1.5] text-text-secondary">
-        첫 분석을 실행하면 미국 시장 날씨와 섹터 순위가 채워져요. 1분 정도 걸려요.
-      </p>
+    <Panel className="mt-2 lg:m-6">
+      <h1 className="text-[24px] font-semibold tracking-[-0.02em]">아직 분석 결과가 없어요</h1>
+      <p className="mt-2 text-[15px] leading-normal text-text-secondary">첫 분석을 실행하면 미국 시장 날씨와 섹터 순위가 채워져요. 1분 정도 걸려요.</p>
       <button
         type="button"
         disabled={busy}
         onClick={() => run.mutate()}
-        className="pressable mt-5 min-h-11 rounded-full bg-primary px-5 text-[15px] font-medium text-white active:bg-primary-hover disabled:opacity-50"
+        className="pressable mt-5 min-h-11 rounded-full bg-primary px-5 text-[15px] font-medium text-white disabled:opacity-50"
       >
         {busy ? "분석 중" : "첫 분석 실행"}
       </button>
-      {run.isError && <p className="mt-3 text-[13px] text-primary-hover">실행 요청이 실패했어요. 서버 로그를 확인해 주세요.</p>}
-    </div>
+      {run.isError && <p className="mt-3 text-[13px] text-primary-text">실행 요청이 실패했어요. 서버 로그를 확인해 주세요.</p>}
+    </Panel>
   );
 }

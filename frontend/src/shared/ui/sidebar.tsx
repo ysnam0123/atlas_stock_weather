@@ -24,7 +24,7 @@ export function SidebarView({ pathname }: { pathname: string | null }) {
       <div className="mt-6 flex flex-col gap-2">
         <Link
           href="/search"
-          className="pressable flex min-h-11 items-center gap-2.5 rounded-xl border border-border bg-surface-raised px-3 text-[15px] text-text-muted hover:border-text-muted"
+          className="pressable flex min-h-11 items-center gap-2.5 rounded-xl bg-surface-raised px-3 text-[15px] text-text-muted hover:text-text"
         >
           <Search size={18} strokeWidth={1.8} aria-hidden />
           종목 검색

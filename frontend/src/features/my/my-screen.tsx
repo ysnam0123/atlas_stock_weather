@@ -4,7 +4,7 @@ import type { MyHolding, MyWatchItem } from "@atlas/contracts";
 import { ChevronRight, Newspaper, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { SectionTitle } from "@/features/home/section";
+import { SectionTitle } from "@/shared/ui/section-title";
 import { type PriceView, priceView, useQuotes } from "@/features/quotes/use-quotes";
 import { CARD } from "@/shared/ui/card";
 import { changeText, displayName, money, STOP_TONE_CLASS, stopStatus } from "./format";

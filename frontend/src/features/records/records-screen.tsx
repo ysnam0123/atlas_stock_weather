@@ -3,7 +3,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useDeleteTrade, useTrades } from "@/features/ai/use-ai";
-import { SectionTitle } from "@/features/home/section";
+import { SectionTitle } from "@/shared/ui/section-title";
 import { displayName, money } from "@/features/my/format";
 import { CARD } from "@/shared/ui/card";
 import { TradeSheet } from "./trade-sheet";

@@ -10,7 +10,7 @@ Atlas는 미국장이 끝난 뒤 자동으로 시장·섹터·내 종목을 분�
 | --- | --- |
 | `docs/architecture.md` | 모노레포 구조, 백엔드 서비스, 스케줄, DB 스키마, API |
 | `docs/skills.md` | 사용하는 스킬 목록, 호출 방법, 데이터 출처 |
-| `docs/frontend.md` | 페이지, 홈 모드, 화면 구성, 디자인 토큰, 상태 처리 |
+| `docs/frontend.md` | 페이지, 화면 구성, 디자인 토큰, 상태 처리, **프론트 코드 규칙·공통 부품** |
 | `docs/roadmap.md` | 개발 순서, 1일차 체크리스트, 미확정 사항 |
 | `docs/ai-duel.md` | AI 대결: AI 모의 계좌 규칙, 성적 계산, 화면 |
 
@@ -59,6 +59,8 @@ pnpm --filter frontend dev         # Next.js
 ```
 
 ## 디자인 원칙
+
+프론트 코드는 `docs/frontend.md` "코드 규칙"을 따른다. 사용자는 코드를 직접 보지 않으니 Claude가 공통 훅·컴포넌트·규칙을 정해 가며 맞추고, 공통으로 묶을 때가 되면(같은 모양이 두 번째로 나오거나 다른 기능 파일을 가져다 쓸 때) 작업 보고 끝에 "리팩토링 필요"로 먼저 알린다. 목록은 `TODO.md`.
 
 `docs/frontend.md`의 디자인 토큰과 규칙을 따른다. 프로젝트 스킬로 `.claude/skills/apple-design`(emilkowalski/skills)을 둔다. 목업: https://claude.ai/artifact/RDQjHgzf9QEJGqPe3svWFj
 

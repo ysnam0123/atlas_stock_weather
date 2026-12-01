@@ -4,7 +4,7 @@ import type { AiAccountView, AiDuelResponse, AiRuleVersion, AiScore } from "@atl
 import { Play, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { SectionTitle } from "@/features/home/section";
+import { SectionTitle } from "@/shared/ui/section-title";
 import { changeText, displayName, usd } from "@/features/my/format";
 import { useMy } from "@/features/my/use-my";
 import { formatKstDateTime } from "@/shared/lib/time";

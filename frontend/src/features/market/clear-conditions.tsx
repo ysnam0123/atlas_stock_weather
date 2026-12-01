@@ -2,7 +2,7 @@ import type { HomeWeather } from "@atlas/contracts";
 import { Check } from "lucide-react";
 import { Term } from "@/features/learn/term";
 import { clearSteps, CONFIDENCE_LABEL, score, WEATHER_RULE } from "./format";
-import { SectionTitle } from "./section";
+import { SectionTitle } from "@/shared/ui/section-title";
 
 const at = (n: number) => `${Math.min(100, Math.max(0, n))}%`;
 

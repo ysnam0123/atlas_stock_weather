@@ -4,11 +4,9 @@ import Link from "next/link";
 import { tradeDay } from "@/shared/lib/time";
 import { Term } from "@/features/learn/term";
 import { pct, ratioDelta } from "./format";
-import { SectionTitle } from "./section";
+import { SectionTitle } from "@/shared/ui/section-title";
 import { sectorMeta } from "./sectors";
 
-/** 홈은 5위까지. 11개 전체는 섹터 지도에서 */
-const TOP = 5;
 
 function rankMove(rank: number, prevRank: number | null) {
   if (prevRank == null || prevRank === rank) return null;
@@ -21,7 +19,8 @@ function rankMove(rank: number, prevRank: number | null) {
   );
 }
 
-export function SectorRanking({ sectors }: { sectors: HomeResponse["sectors"] }) {
+/** limit이 있으면 그 순위까지만 (나머지는 섹터 지도 링크). 시장 화면은 11개 전부 */
+export function SectorRanking({ sectors, limit }: { sectors: HomeResponse["sectors"]; limit?: number }) {
   const t = sectors ? tradeDay(sectors.tradeDate) : null;
   return (
     <section aria-labelledby="sector-title">
@@ -31,7 +30,7 @@ export function SectorRanking({ sectors }: { sectors: HomeResponse["sectors"] })
 
       {sectors ? (
         <ol className="mt-2">
-          {sectors.items.slice(0, TOP).map((s) => {
+          {sectors.items.slice(0, limit).map((s) => {
             const meta = sectorMeta(s.sector);
             const delta = ratioDelta(s.uptrendRatio, s.prevUptrendRatio);
             const move = rankMove(s.rank, s.prevRank);
@@ -58,6 +57,8 @@ export function SectorRanking({ sectors }: { sectors: HomeResponse["sectors"] })
               </li>
             );
           })}
+          {/* 일부만 보일 때만 전체로 가는 링크 */}
+          {limit != null && limit < sectors.items.length && (
           <li>
             <Link
               href="/sectors"
@@ -67,6 +68,7 @@ export function SectorRanking({ sectors }: { sectors: HomeResponse["sectors"] })
               <ChevronRight size={18} aria-hidden />
             </Link>
           </li>
+          )}
         </ol>
       ) : (
         <p className="mt-3 text-[15px] text-text-muted">섹터 데이터 없음</p>

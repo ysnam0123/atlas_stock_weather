@@ -2,7 +2,7 @@ import { Plus, Search } from "lucide-react";
 import Link from "next/link";
 
 const circle =
-  "pressable grid size-11 place-items-center rounded-full bg-surface text-text active:bg-border";
+  "pressable grid size-11 place-items-center rounded-full bg-surface-raised text-text active:bg-border";
 
 export function TopBar() {
   return (

@@ -1,7 +1,7 @@
 import type { HomeWeather } from "@atlas/contracts";
 import { Term } from "@/features/learn/term";
 import { BREADTH_PARTS, pct, score } from "./format";
-import { SectionTitle } from "./section";
+import { SectionTitle } from "@/shared/ui/section-title";
 
 /** ① 왜 이런 날씨인가: 시장 점수 6개 항목 + 상승추세 비율의 과거 대비 위치 */
 export function WhyPanel({ weather }: { weather: HomeWeather }) {

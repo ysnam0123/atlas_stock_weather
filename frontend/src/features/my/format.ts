@@ -1,24 +1,8 @@
-import type { Market, MyHolding, StopMethod } from "@atlas/contracts";
+import type { Market, MyHolding, MySummary, StopMethod } from "@atlas/contracts";
+import { money } from "@/shared/lib/format";
 
-export const usd = (n: number) =>
-  `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-/** 그 종목 시장의 통화로: 미국 $1,234.56, 한국 193,200원 */
-export const money = (n: number, market: Market) => (market === "kr" ? `${Math.round(n).toLocaleString("ko-KR")}원` : usd(n));
-
-/** 입력 칸 라벨에 붙이는 단위 */
-export const unitLabel = (market: Market) => (market === "kr" ? "원" : "$");
-
-/** 등락은 기호를 같이 붙인다 (색만으로 구분하지 않는다) */
-export function changeText(pct: number | null) {
-  if (pct == null) return null;
-  if (Math.abs(pct) < 0.005) return { text: "0.00%", tone: "text-text-muted" };
-  return pct > 0
-    ? { text: `▲${pct.toFixed(2)}%`, tone: "text-up" }
-    : { text: `▼${Math.abs(pct).toFixed(2)}%`, tone: "text-down" };
-}
-
-export const displayName = (x: { nameKo: string | null; nameEn: string }) => x.nameKo ?? x.nameEn;
+// 금액·등락 표시는 shared/lib/format으로 옮겼다. 예전 import를 위해 다시 내보낸다 (리팩토링 때 import를 바꾸고 지운다)
+export { changeText, displayName, money, unitLabel, usd } from "@/shared/lib/format";
 
 export const STOP_METHOD_LABEL: Record<StopMethod | "manual", string> = {
   percent: "비율형",
@@ -35,7 +19,7 @@ export type StopTone = "alert" | "near" | "ok" | "none";
 /** 보유 종목의 손절가 상태 한 줄. 상태만 말하고 사라·팔라고 하지 않는다 */
 export function stopStatus(h: MyHolding): { tone: StopTone; text: string } {
   if (h.stopPrice == null) return { tone: "none", text: "손절가 없음" };
-  if (h.lastClose == null || h.stopDistancePct == null) return { tone: "none", text: `손절가 ${usd(h.stopPrice)}` };
+  if (h.lastClose == null || h.stopDistancePct == null) return { tone: "none", text: `손절가 ${money(h.stopPrice, h.market)}` };
   if (h.stopDistancePct <= 0) return { tone: "alert", text: "손절가 아래로 마감" };
   return {
     tone: h.stopDistancePct < STOP_NEAR_PCT ? "near" : "ok",
@@ -49,3 +33,10 @@ export const STOP_TONE_CLASS: Record<StopTone, string> = {
   ok: "bg-surface text-text-secondary",
   none: "bg-surface text-text-muted",
 };
+
+/** 시장 하나의 보유 합계 한 줄. 통화가 달라 미국·한국을 따로 적는다. count는 그 시장 보유 종목 수 */
+export function summaryLine(s: MySummary, market: Market, count: number) {
+  // 손절가가 하나도 없으면 위험을 계산할 수 없다. 0으로 보이면 안전해 보인다
+  const risk = s.noStopCount === count ? "모름" : money(s.openRisk, market);
+  return `${market === "kr" ? "한국" : "미국"} 평가 ${money(s.marketValue, market)}, 열린 위험 ${risk}`;
+}

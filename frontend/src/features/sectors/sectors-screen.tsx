@@ -3,10 +3,10 @@
 import type { SectorPhase, SectorRow, SectorsResponse } from "@atlas/contracts";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
-import { pct } from "@/features/home/format";
-import { SectionTitle } from "@/features/home/section";
-import { sectorMeta } from "@/features/home/sectors";
-import { UptrendChart } from "@/features/home/uptrend-chart";
+import { pct } from "@/features/market/format";
+import { SectionTitle } from "@/shared/ui/section-title";
+import { sectorMeta } from "@/features/market/sectors";
+import { UptrendChart } from "@/features/market/uptrend-chart";
 import { Term } from "@/features/learn/term";
 import { tradeDay } from "@/shared/lib/time";
 import { CARD } from "@/shared/ui/card";

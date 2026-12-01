@@ -16,19 +16,19 @@ export function TabBarView({ pathname }: { pathname: string | null }) {
       aria-label="주요 화면"
       className="glass fixed inset-x-0 bottom-[max(16px,env(safe-area-inset-bottom))] mx-auto flex w-fit gap-1 rounded-[32px] p-1.5 lg:hidden"
     >
-      {NAV.map(({ href, label, icon: Icon }) => {
+      {NAV.map(({ href, label, short, icon: Icon }) => {
         const active = isActive(pathname, href);
         return (
           <Link
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`pressable flex min-h-11 w-[72px] flex-col items-center justify-center gap-0.5 rounded-[26px] py-1.5 text-[11px] font-medium ${
-              active ? "bg-text/[0.07] text-text" : "text-text-secondary"
+            className={`pressable flex min-h-11 w-[62px] flex-col items-center justify-center gap-0.5 rounded-[26px] py-1.5 text-[11px] font-medium ${
+              active ? "bg-primary-tint text-primary-text" : "text-text-secondary"
             }`}
           >
             <Icon size={21} strokeWidth={active ? 2.2 : 1.8} aria-hidden />
-            {label}
+            {short ?? label}
           </Link>
         );
       })}

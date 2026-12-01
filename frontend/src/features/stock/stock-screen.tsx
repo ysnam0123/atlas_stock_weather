@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, Newspaper, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { SectionTitle } from "@/features/home/section";
+import { SectionTitle } from "@/shared/ui/section-title";
 import { changeText, displayName, money, usd } from "@/features/my/format";
 import { HoldingSheet, type SheetTarget } from "@/features/my/holding-sheet";
 import { StockInfoSheet } from "@/features/my/stock-info-sheet";

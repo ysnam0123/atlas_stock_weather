@@ -1,0 +1,54 @@
+import type { HomeHistoryPoint, HomeWeather } from "@atlas/contracts";
+import { tradeDay } from "@/shared/lib/time";
+import { Panel } from "@/shared/ui/panel";
+import { Sparkline } from "@/shared/ui/sparkline";
+import { CONDITION, conclusion, pct } from "./format";
+
+/**
+ * 미국 시장 날씨 한 장: 날씨 한 단어, 자세 한 줄, 주식 비중 상한, 오르는 흐름 종목 비율 1년 선.
+ * 날씨는 현재 상태다 (절대 규칙 7). 값은 전부 스크립트 판정 그대로.
+ */
+export function WeatherPanel({ weather, history }: { weather: HomeWeather | null; history: HomeHistoryPoint[] }) {
+  if (!weather?.condition) {
+    return (
+      <Panel aria-label="미국 시장 날씨">
+        <p className="text-[15px] text-text-muted">미국 시장 날씨 데이터 없음</p>
+      </Panel>
+    );
+  }
+  const c = CONDITION[weather.condition];
+  const t = tradeDay(weather.tradeDate);
+  const ratios = history.map((h) => h.uptrendRatio).filter((v): v is number => v != null);
+
+  return (
+    <Panel aria-label="미국 시장 날씨" className="!rounded-[32px]">
+      <div className="flex items-baseline justify-between text-[13px] text-text-muted">
+        <span>
+          미국, {t.month}월 {t.day}일 장
+        </span>
+        {weather.exposureCeiling != null && (
+          <span className="tabular-nums">
+            비중 상한 <strong className="font-semibold text-text">{weather.exposureCeiling}%</strong>
+          </span>
+        )}
+      </div>
+      <div className="mt-2.5 flex items-center gap-3">
+        <c.icon size={40} strokeWidth={1.6} className={c.color} aria-hidden />
+        <span className="text-[56px] leading-none font-normal tracking-[-0.04em]">{c.label}</span>
+      </div>
+      <p className="mt-2.5 text-[15px] leading-normal text-text-secondary">{conclusion(weather.condition, weather.exposureCeiling).title}</p>
+
+      {weather.uptrendRatio != null && ratios.length > 1 && (
+        <div className="mt-4">
+          <Sparkline values={ratios} guide={weather.uptrendMedian} min={0} label={`오르는 흐름의 종목 비율 1년, 지금 ${pct(weather.uptrendRatio)}`} />
+          <div className="mt-1 flex justify-between text-[12px] text-text-muted tabular-nums">
+            <span>오르는 흐름의 종목, 1년</span>
+            <span>
+              지금 <strong className="font-semibold text-text">{pct(weather.uptrendRatio)}</strong>
+            </span>
+          </div>
+        </div>
+      )}
+    </Panel>
+  );
+}

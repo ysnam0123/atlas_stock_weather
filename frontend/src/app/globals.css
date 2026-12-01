@@ -4,17 +4,21 @@
 @theme {
   --color-primary: #F2603F;
   --color-primary-hover: #E0502F;
-  --color-primary-tint: #FBE3DC;
+  --color-primary-tint: #FDEEE8;
+  /* 주황 글자. primary는 흰 바탕에서 대비가 모자라 글자에는 이걸 쓴다 (4.5:1 이상) */
+  --color-primary-text: #B9401F;
 
-  /* 대시보드 톤 (2026-11-23): 흰 바탕 위 흰 카드를 가는 테두리 + 옅은 그림자로 구분. 주황은 활성·주요 버튼에만 */
-  --color-bg: #FFFFFF;
-  --color-surface: #F6F6F6;
+  /* 캡슐 톤 (2026-12-01): 옅은 회색 바탕 위 흰 패널. 테두리·그림자 없이 바탕색 차이로 나눈다. 주황은 지금·선택·주요 버튼에만 */
+  --color-bg: #F4F5F6;
+  --color-surface: #F2F3F4;
   --color-surface-raised: #FFFFFF;
-  --color-border: #EDEDED;
+  --color-border: #EEEFF0;
 
-  --color-text: #181818;
-  --color-text-secondary: #60605D;
-  --color-text-muted: #9DA1A2;
+  --color-text: #17181A;
+  --color-text-secondary: #55595C;
+  --color-text-muted: #6F7477;
+  /* 꺼진 탭·눈금처럼 읽지 않아도 되는 것만 */
+  --color-text-faint: #B0B5B8;
 
   --color-mist: #B2C5CA;
   --color-steel: #6E8C95;
@@ -48,7 +52,10 @@
   /* 흰 카드 그림자: 테두리 대신 아주 옅게 띄운다 */
   --shadow-card: 0 1px 2px rgb(24 24 24 / 0.03), 0 6px 20px rgb(24 24 24 / 0.04);
 
-  --font-sans: -apple-system, system-ui, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+  /* 글꼴은 app/layout.tsx의 next/font가 변수로 넣는다 */
+  --font-sans: var(--font-pretendard), -apple-system, system-ui, "Apple SD Gothic Neo", sans-serif;
+  /* AI가 쓴 문장(해설)만 명조. 데이터와 AI 의견을 글꼴로 구분한다 */
+  --font-serif: var(--font-serif-kr), "Apple Myungjo", serif;
 }
 
 body {
@@ -56,6 +63,7 @@ body {
   color: var(--color-text);
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
   -webkit-tap-highlight-color: transparent;
   /* 한국어는 어절 단위로 줄바꿈 */
   word-break: keep-all;

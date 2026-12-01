@@ -1,8 +1,10 @@
-import { House, LayoutGrid, NotebookPen, Star, Swords, type LucideIcon } from "lucide-react";
+import { CloudSun, House, LayoutGrid, NotebookPen, Star, Swords, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
   label: string;
+  /** 모바일 탭바는 자리가 좁아 짧은 이름 */
+  short?: string;
   icon: LucideIcon;
 }
 
@@ -12,6 +14,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "브리핑",
     items: [
       { href: "/", label: "홈", icon: House },
+      { href: "/market", label: "시장", icon: CloudSun },
       { href: "/sectors", label: "섹터 지도", icon: LayoutGrid },
     ],
   },
@@ -19,14 +22,14 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "내 투자",
     items: [
       { href: "/my", label: "내 종목", icon: Star },
-      { href: "/ai", label: "AI 대결", icon: Swords },
+      { href: "/ai", label: "AI 대결", short: "AI", icon: Swords },
       { href: "/records", label: "기록", icon: NotebookPen },
     ],
   },
 ];
 
-/** 모바일 탭바 순서. 섹터 지도는 홈의 섹터 순위에서 들어간다 */
-export const NAV: NavItem[] = ["/", "/my", "/ai", "/records"].map(
+/** 모바일 탭바 순서 (5개). 섹터 지도는 시장 화면에서 들어간다 */
+export const NAV: NavItem[] = ["/", "/market", "/ai", "/my", "/records"].map(
   (href) => NAV_GROUPS.flatMap((g) => g.items).find((i) => i.href === href)!,
 );
 
