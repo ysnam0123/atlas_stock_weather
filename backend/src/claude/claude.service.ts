@@ -17,8 +17,11 @@ export interface ClaudeResult<T> {
 }
 
 const TIMEOUT_MS = 180_000;
-/** 도구 없는 호출이 스키마 검증 재시도로 길어지는 걸 막는다 (2026-11-25 신호 해설이 평소 7배 토큰) */
-const MAX_TURNS_NO_TOOLS = 4;
+/**
+ * 도구 없는 호출이 스키마 맞추기로 한 턴 더 도는 걸 막는다. 구조화 출력 턴은 상한에 세지 않아서 정상 호출은 1로 충분하다.
+ * 실측 (2026-12-01, 같은 신호 43개): 정상 2턴 입력 3.3만, 한 턴 더 돌면 입력 18만.
+ */
+const MAX_TURNS_NO_TOOLS = 1;
 
 export interface ClaudeInput {
   system: string;
@@ -84,6 +87,17 @@ export class ClaudeService {
    * timeoutMs: 웹 검색을 하면 오래 걸린다
    */
   async structured<T>(input: ClaudeInput): Promise<ClaudeResult<T>> {
+    try {
+      return await this.once<T>(input);
+    } catch (err) {
+      // 턴 상한에 걸리면 이어서 고치게 하지 말고 처음부터 새로 한 번 부른다 (이어 가면 입력이 몇 배로 불어난다)
+      if (input.tools?.length || !String(err).includes('error_max_turns')) throw err;
+      this.logger.warn('턴 상한에 걸림 → 새로 한 번 다시 부름');
+      return this.once<T>(input);
+    }
+  }
+
+  private async once<T>(input: ClaudeInput): Promise<ClaudeResult<T>> {
     if ((process.env.CLAUDE_MODE ?? 'code') !== 'code') {
       throw new Error(`CLAUDE_MODE=${process.env.CLAUDE_MODE}는 아직 지원하지 않아요 (code만)`);
     }
@@ -131,6 +145,7 @@ export class ClaudeService {
 
     const res = JSON.parse(stdout) as {
       is_error?: boolean;
+      subtype?: string;
       result?: string;
       structured_output?: T;
       total_cost_usd?: number;
@@ -138,7 +153,7 @@ export class ClaudeService {
       usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
     };
     if (res.is_error || res.structured_output == null) {
-      throw new Error(`claude 응답 오류: ${String(res.result ?? '구조화 출력 없음').slice(0, 300)}`);
+      throw new Error(`claude 응답 오류 (${res.subtype ?? '?'}): ${String(res.result ?? '구조화 출력 없음').slice(0, 300)}`);
     }
     const u = res.usage ?? {};
     return {
