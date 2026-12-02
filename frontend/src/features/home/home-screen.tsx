@@ -24,14 +24,17 @@ const ALERTS_SHOWN = 3;
 /**
  * 홈 (docs/frontend.md 홈 구성, 2026-12-01 캡슐 톤): 날씨 → 지금 볼 것 → 내 종목/관심 종목 → AI 매수 후보 → 시장 요약 → 일정.
  * 모바일은 이 순서로 한 줄, 데스크톱은 왼쪽(날씨~AI 후보)과 오른쪽(시장, 일정) 두 칸.
- * 섹터 순위·흐름·근거는 시장 화면으로 옮겼다. 맨 위 전환으로 미국·한국만 따로 볼 수 있다.
+ * 섹터 순위·흐름·근거는 시장 화면으로 옮겼다. 맨 위 전환으로 미국·한국만 따로 볼 수 있다. 한국 날씨는 KRX 종가로 다음 날 아침에 나온다.
  */
 export function HomeScreen() {
   const { data, isPending, isError, refetch } = useHome();
+  const { view, setView } = useMarketView();
+  // 한국 날씨는 따로 받는다. 한국을 볼 때만 부르고, 실패해도 미국 홈은 그대로 (절대 규칙 4)
+  const kr = useHome("kr", inView("kr", view));
   // 내 종목·AI는 따로 받는다. 하나가 실패해도 나머지는 그대로 (절대 규칙 4)
   const my = useMy();
   const ai = useAiDuel();
-  const { view, setView } = useMarketView();
+  const aiKr = useAiDuel("kr", inView("kr", view));
   const [capitalOpen, setCapitalOpen] = useState(false);
   const [allAlerts, setAllAlerts] = useState(false);
 
@@ -42,6 +45,7 @@ export function HomeScreen() {
   // 데이터가 온 뒤에만 현재 시각을 읽는다 (프리렌더 때는 여기까지 오지 않는다)
   const now = new Date();
   const signals = latestSignals(ai.data);
+  const krSignals = inView("kr", view) ? latestSignals(aiKr.data) : [];
   const showUs = inView("us", view);
   const actions = buildActions({
     weather: data.weather,
@@ -63,6 +67,9 @@ export function HomeScreen() {
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="flex min-w-0 flex-col gap-4">
           {showUs && <WeatherPanel weather={data.weather} history={data.history} />}
+          {inView("kr", view) && (kr.data || kr.isError) && (
+            <WeatherPanel weather={kr.data?.weather ?? null} history={kr.data?.history ?? []} market="kr" />
+          )}
 
           <ul aria-label="지금 볼 것" className="flex flex-col gap-2.5">
             {data.sessionNote && showUs && (
@@ -72,11 +79,6 @@ export function HomeScreen() {
                   kicker="미국 시장"
                   text={data.sessionNote.kind === "holiday" ? `${data.sessionNote.name} 휴장이라 새 결과가 없어요` : `${data.sessionNote.name} 조기 폐장한 장이에요`}
                 />
-              </li>
-            )}
-            {inView("kr", view) && (
-              <li>
-                <AlertCapsule tone="info" kicker="한국" text="날씨는 KRX 승인 뒤에 보여요" />
               </li>
             )}
             {alerts.map((a) => (
@@ -103,19 +105,13 @@ export function HomeScreen() {
             )}
           </ul>
 
-          <MyStocksPanel my={my.data} failed={my.isError} view={view} sellSignals={signals.filter((s) => s.verdict === "sell")} />
+          <MyStocksPanel my={my.data} failed={my.isError} view={view} sellSignals={[...signals, ...krSignals].filter((s) => s.verdict === "sell")} />
           {showUs && <AiCandidatesPanel ai={ai.data} failed={ai.isError} condition={data.weather?.condition ?? null} />}
+          {inView("kr", view) && <AiCandidatesPanel ai={aiKr.data} failed={aiKr.isError} condition={kr.data?.weather?.condition ?? null} />}
         </div>
 
         <aside aria-label="시장과 일정" className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6">
-          {showUs ? (
-            <MarketSummaryPanel home={data} />
-          ) : (
-            <Panel aria-label="한국 시장">
-              <h2 className="text-[19px] font-semibold">한국 시장</h2>
-              <p className="mt-2 text-[15px] leading-normal text-text-secondary">KRX 일별 시세 승인을 기다려요. 승인되면 상승추세 비율과 업종 순위가 여기에 붙어요.</p>
-            </Panel>
-          )}
+          {showUs && <MarketSummaryPanel home={data} />}
           <SchedulePanel home={data} now={now} />
         </aside>
       </div>

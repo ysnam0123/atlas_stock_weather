@@ -1,7 +1,7 @@
-import type { AiSignal } from "@atlas/contracts";
+import type { AiSignal, Market } from "@atlas/contracts";
 import { Check, ChevronDown, X } from "lucide-react";
 import Link from "next/link";
-import { displayName, usd } from "@/shared/lib/format";
+import { displayName, money } from "@/shared/lib/format";
 
 const BADGE: Record<string, { text: string; className: string }> = {
   "buy:planned": { text: "조건부 주문", className: "bg-primary text-white" },
@@ -19,7 +19,8 @@ const pctFrom = (a: number, b: number) => `${b >= a ? "+" : "−"}${Math.abs((b 
  * 신호 하나: 어떤 종목에서 어떤 셋업을 찾았고(발견), AI가 어떻게 판단했고(체크리스트),
  * 산다면 얼마에 사서 언제 팔지(계획). 누르면 펼쳐진다.
  */
-export function SignalCard({ s }: { s: AiSignal }) {
+export function SignalCard({ s, market }: { s: AiSignal; market: Market }) {
+  const usd = (n: number) => money(n, market);
   const badge = BADGE[`${s.verdict}:${s.status}`] ?? { text: s.status, className: "bg-surface text-text-secondary" };
   // 손절·목표 비율은 실제로 살 가격(조건부 매수가) 기준
   const entry = s.triggerPrice ?? s.closePrice;

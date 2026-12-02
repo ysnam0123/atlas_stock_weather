@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { Market } from '../generated/prisma/client.js';
 import { congressFlows } from '../jobs/congress-members.js';
+import { MARKET_DAILY_KR } from '../jobs/market-daily-kr.job.js';
 import { MARKET_DAILY } from '../jobs/market-daily.job.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { MARKET_DAILY_SLOT } from '../scheduler/scheduler.service.js';
+import { KRX_DAILY_SLOT, MARKET_DAILY_SLOT } from '../scheduler/scheduler.service.js';
 import { nextSlot } from '../scheduler/slots.js';
 import { lastNightHoliday, US_EARLY_CLOSES } from '../scheduler/us-market-calendar.js';
 
@@ -22,20 +23,25 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 export class HomeService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * 한국(kr)은 날씨·흐름만 채운다. 업종 순위는 출처가 아직 없고(TODO.md), 일정·소식·휴장 안내는 미국 응답에 있다.
+   */
   async get(market: Market) {
+    const kr = market === 'kr';
     const [weather, history, sectors, sectorHistory, run, earnings, intel] = await Promise.all([
       this.weather(market),
       this.history(market),
       this.sectors(market),
       this.sectorHistory(market),
       this.prisma.run.findFirst({
-        where: { kind: MARKET_DAILY, market },
+        where: { kind: kr ? MARKET_DAILY_KR : MARKET_DAILY, market },
         orderBy: { startedAt: 'desc' },
         select: { status: true, startedAt: true, finishedAt: true },
       }),
-      this.earnings(),
-      this.intel(),
+      kr ? [] : this.earnings(),
+      kr ? { news: [], congressFlows: [] } : this.intel(),
     ]);
+    if (kr) return { market, weather, history, sectors, sectorHistory, run, earnings, intel, sessionNote: null, nextRunAt: nextSlot(KRX_DAILY_SLOT) };
     const holiday = lastNightHoliday();
     const sessionNote = holiday
       ? { kind: 'holiday' as const, ...holiday }
@@ -109,7 +115,7 @@ export class HomeService {
     const [h, w, a] = await Promise.all([
       this.prisma.holding.findMany({ select: { symbol: true } }),
       this.prisma.watchItem.findMany({ select: { symbol: true } }),
-      this.prisma.aiPosition.findMany({ where: { status: 'open' }, select: { symbol: true } }),
+      this.prisma.aiPosition.findMany({ where: { status: 'open', account: { market: 'us' } }, select: { symbol: true } }),
     ]);
     const kind = new Map<string, 'holding' | 'watch' | 'ai'>();
     for (const x of a) kind.set(x.symbol, 'ai');
@@ -179,6 +185,10 @@ export class HomeService {
       topRiskZone: latest.topRiskZone,
       regime: latest.regime,
       ftdState: latest.ftdState,
+      advancers: latest.advancers,
+      decliners: latest.decliners,
+      universe: latest.universe,
+      uptrendSlope: latest.uptrendSlope,
       analyzedAt: latest.updatedAt.toISOString(),
     };
   }

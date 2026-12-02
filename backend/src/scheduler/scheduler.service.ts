@@ -1,10 +1,12 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { AI_DAILY, AiDailyJob } from '../ai/ai-daily.job.js';
+import { AI_DAILY, AI_DAILY_KR, AiDailyJob } from '../ai/ai-daily.job.js';
 import { COMMENTARY_DAILY, CommentaryJob } from '../claude/commentary.job.js';
 import { BACKFILL_UPTREND, BackfillUptrendJob } from '../jobs/backfill-uptrend.job.js';
 import { MARKET_DAILY, MarketDailyJob } from '../jobs/market-daily.job.js';
+import { MARKET_DAILY_KR, MarketDailyKrJob } from '../jobs/market-daily-kr.job.js';
 import { EARNINGS_CALENDAR, EarningsCalendarJob } from '../jobs/earnings-calendar.job.js';
+import { KRX_DAILY, KrxDailyJob } from '../jobs/krx-daily.job.js';
 import { PRICES_DAILY, PRICES_DAILY_KR, PricesService } from '../jobs/prices.service.js';
 import { STOCK_INTEL_KR, StockIntelKrJob } from '../jobs/stock-intel-kr.job.js';
 import { STOCK_INTEL, StockIntelJob } from '../jobs/stock-intel.job.js';
@@ -33,7 +35,14 @@ const BACKFILL_UPTREND_SLOT: Slot = { days: [0], times: ['10:00'] };
 const SYMBOLS_WEEKLY_SLOT: Slot = { days: [0], times: ['09:00'] };
 
 /**
- * 한국 보유·관심 종목 일봉: 한국장 15:30 마감 뒤 월~금 16:30. 휴장일에 돌아도 같은 봉을 다시 받을 뿐이다.
+ * KRX 공식 일봉(전 종목): 전 거래일 자료가 08:00에 올라온다. 화~토 08:40, 늦게 올라오는 날을 위해 12:00에 한 번 더.
+ * 받을 날이 없으면 한국 보유·관심 일봉만 다시 만든다 (저녁에 덧붙인 야후 봉을 KRX 값으로 바꾸기)
+ */
+export const KRX_DAILY_SLOT: Slot = { days: [2, 3, 4, 5, 6], times: ['08:40', '12:00'] };
+
+/**
+ * 한국 보유·관심 종목 일봉: 한국장 15:30 마감 뒤 월~금 16:30. KRX 자료가 오기 전까지 그날 봉만 야후로 채운다.
+ * 휴장일에 돌아도 같은 봉을 다시 받을 뿐이다.
  * 한국 종목 목록(토스)은 주 1회
  */
 const PRICES_DAILY_KR_SLOT: Slot = { days: [1, 2, 3, 4, 5], times: ['16:30'] };
@@ -62,6 +71,8 @@ export class SchedulerService implements OnApplicationBootstrap {
     private readonly commentary: CommentaryJob,
     private readonly stockIntel: StockIntelJob,
     private readonly stockIntelKr: StockIntelKrJob,
+    private readonly krxDaily: KrxDailyJob,
+    private readonly marketDailyKr: MarketDailyKrJob,
   ) {}
 
   async onApplicationBootstrap() {
@@ -85,6 +96,11 @@ export class SchedulerService implements OnApplicationBootstrap {
       await this.ensure(MARKET_DAILY, MARKET_DAILY_SLOT, () => this.marketDaily.run());
       // 보유·관심 종목 일봉: 시장 날씨와 같은 시각. 실패해도 시장 날씨와 따로 다시 시도한다
       await this.ensure(PRICES_DAILY, MARKET_DAILY_SLOT, () => this.prices.runDaily());
+      await this.ensure(KRX_DAILY, KRX_DAILY_SLOT, () => this.krxDaily.run());
+      // 한국 날씨: KRX 일봉 다음. krx_daily가 일부 실패해도 받은 날까지로 계산한다
+      await this.ensure(MARKET_DAILY_KR, KRX_DAILY_SLOT, () => this.marketDailyKr.run());
+      // 한국 AI 모의 계좌: 한국 날씨·KRX 일봉 다음. 스캔에 1분쯤 걸린다
+      await this.ensure(AI_DAILY_KR, KRX_DAILY_SLOT, () => this.aiDaily.run('kr'));
       await this.ensure(PRICES_DAILY_KR, PRICES_DAILY_KR_SLOT, () => this.prices.runDaily('kr'));
       // 실적 일정: FMP 요청 1회
       await this.ensure(EARNINGS_CALENDAR, MARKET_DAILY_SLOT, () => this.earnings.run());

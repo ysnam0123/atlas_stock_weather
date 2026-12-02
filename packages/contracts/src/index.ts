@@ -36,6 +36,13 @@ export interface HomeWeather {
   topRiskZone: string | null;
   regime: string | null;
   ftdState: string | null;
+  /** 한국만: KRX 전 종목에서 직접 센 시장 폭과 상승추세 비율의 방향 (미국은 null) */
+  advancers: number | null;
+  decliners: number | null;
+  /** 상승추세 비율의 분모 (기본 조건을 통과한 종목 수) */
+  universe: number | null;
+  /** 상승추세 비율 10일 평균의 하루 변화. 양수면 오르는 중 */
+  uptrendSlope: number | null;
   analyzedAt: string;
 }
 
@@ -473,6 +480,10 @@ export interface AiAccountView {
 }
 
 export interface AiDuelResponse {
+  /** 미국(달러)·한국(원) 계좌는 따로다. 한국은 내 성적·내 계좌 기준 수량이 아직 없다 */
+  market: Market;
+  /** 비교 지수 이름 (S&P 500, 코스피 200). series의 spy 자리에 이 지수가 들어간다 */
+  benchmarkLabel: string;
   /** 내 총 투자금. 없으면 내 성적을 잴 수 없다 */
   capital: number | null;
   /** v1, v2 순. 계좌가 없으면 빈 배열 */

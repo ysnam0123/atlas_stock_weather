@@ -69,6 +69,10 @@ TZ=Asia/Seoul
 | `stock_intel` | 화~토 13:30, 18:00(보충) | 내 보유·관심·AI 보유 종목 소식: trader-news(야후 헤드라인 + SEC 8-K, 제목에 종목이 나오는 것만) → `news_items`, trader-analyst(SEC 분기 실적) → `earnings_facts`, trader-pelosi(하원 의원 거래 신고 PDF, 최근 45일, 한 번에 40개) → `congress_docs`·`congress_trades`, 하원 의원 정당·지역구·상임위원회(unitedstates/congress-legislators 공개 JSON, 주 1회) → `congress_members`, 새 제목 Claude 번역·중요도 (구현됨, 2026-11-23) |
 | `commentary_daily` | 화~토 13:30, 18:00(보충), AI 다음 | Claude 해설 (`claude -p`, JSON 스키마 강제, 도구 끔, 금지 표현 검사): 시장 해설 3줄 + 왜 이런 날씨인가 3줄 → `commentaries`, AI 신호 한 줄 해설 → `ai_signals.commentKo`. 장 날짜마다 한 번. 하루 약 1만5천 토큰 (구현됨, 2026-11-23) |
 | `ai_daily` | 화~토 13:30, 18:00(보충), 시장 날씨·일봉 다음 | AI 모의 계좌: 체결 → 청산 → 계좌 가치 → trader-scanner 스캔·판단 → 내 종목 매도 신호 → 내 계좌 가치. 규칙은 `docs/ai-duel.md` (구현됨, 2026-11-23) |
+| `krx_daily` | 화~토 08:40, 12:00(보충) | KRX 유가증권·코스닥 일별매매정보 전 종목 → `kr_daily` (원래 가격), 받아 본 날 → `krx_days`(휴장일 포함). 처음엔 2년(약 1,000번 호출), 그 뒤 하루 2번. 끝나면 한국 보유·관심 종목 수정 일봉 → `price_bars` (구현됨, 2026-12-02) |
+| `market_daily_kr` | `krx_daily` 다음 | `kr_daily`로 한국 상승추세 비율·오른·내린 종목 수·날씨 계산 → `market_snapshots(market=kr)`. 계산되는 날 전부(약 300일)를 매번 다시 쓴다 (구현됨, 2026-12-02) |
+| `ai_daily_kr` | `market_daily_kr` 다음 | 한국 AI 모의 계좌 v1·v2. trader-kr-scanner 스캔, 호가 단위, 수수료·거래세, 코스피 200 비교. 규칙은 `docs/ai-duel.md` (구현됨, 2026-12-02) |
+| `prices_daily_kr` | 월~금 16:30 | 한국 보유·관심 종목: KRX 수정 일봉 + KRX 자료가 오기 전 그날 봉만 야후로 덧붙임 (다음 날 아침 `krx_daily`가 KRX 값으로 바꿈) |
 | `symbols_weekly` | 일 09:00 | 종목 목록(Nasdaq Trader + 한투 마스터 한글명) 갱신. 약 1만 1,800개, 한글명 약 5,900개. 사용자 별칭은 유지. SEC 티커·CIK는 Phase 3에서 `SEC_USER_AGENT`와 함께 (구현됨, 2026-11-23) |
 
 - 2026-11-01 서머타임 종료 이후 정규장은 한국 시간 23:30~06:00. 서머타임 기간엔 1시간 앞당겨진다. 실행 시각은 장 마감 기준으로 계산한다.
@@ -101,7 +105,8 @@ Claude CLI 플래그(`-p`, `--output-format json`, `--json-schema`, `--allowedTo
 | | `sector_snapshots` | 장 날짜 × 11개 섹터 순위·상승추세 비율 | 같음 |
 | | `commentaries` | 장 날짜별 Claude 시장 해설 | `commentary_daily` |
 | | `calendar_events` | 실적 발표 일정 | `earnings_calendar` |
-| | `price_bars` | 종목 × 날짜 일봉 (2년) | `prices_daily`, `ai_daily`, 종목 상세 |
+| | `price_bars` | 종목 × 날짜 일봉 (2년). 한국 주식은 KRX 수정 일봉 | `prices_daily`, `prices_daily_kr`, `ai_daily`, 종목 상세 |
+| | `kr_daily`, `krx_days` | KRX 일별매매정보 원본(전 종목 × 날짜, 수정 전 가격)과 받아 본 날 | `krx_daily`, `market_daily_kr` |
 | | `news_items` | 뉴스·8-K 제목, 한국어 번역, 중요도 | `stock_intel` |
 | | `earnings_facts` | 분기 실적 (SEC, % 단위) | `stock_intel`, 깊게 분석 |
 | | `congress_docs`, `congress_trades` | 하원 의원 거래 신고 문서와 거래 | `stock_intel` |
@@ -111,7 +116,7 @@ Claude CLI 플래그(`-p`, `--output-format json`, `--json-schema`, `--allowedTo
 | | `trades` | 샀음·팔았음 기록, 실현 손익 | 기록 |
 | | `my_equity` | 날짜별 내 계좌 가치 | `ai_daily` |
 | | `settings` | 키-값 (총 투자금 등) | 설정 |
-| AI 대결 | `ai_accounts` | 모의 계좌 (규칙 버전 v1·v2, 시작 자금, 현금, 마지막 처리일) | `ai_daily` |
+| AI 대결 | `ai_accounts` | 모의 계좌 (시장 us·kr, 규칙 버전 v1·v2, 시작 자금, 현금, 마지막 처리일) | `ai_daily`, `ai_daily_kr` |
 | | `ai_signals` | 계좌 × 날짜 × 종목 × 방향 신호, 체크리스트 jsonb, 조건부 매수가·손절가·목표가·수량, Claude 해설 | `ai_daily`, `commentary_daily` |
 | | `ai_positions` | 모의 포지션 (진입·청산·사유·손익, 본전 보호) | `ai_daily` |
 | | `ai_equity` | 계좌 × 날짜 계좌 가치 | `ai_daily` |
@@ -127,7 +132,7 @@ Claude CLI 플래그(`-p`, `--output-format json`, `--json-schema`, `--allowedTo
 | 화면 | 엔드포인트 | React Query 키 |
 | --- | --- | --- |
 | 기준 시각 배지 | `GET /runs/latest` | `['runs','latest']` (분석 중일 때만 30초 폴링) |
-| 홈 | `GET /home` (서버가 KST로 모드 결정, `?mode=`로 강제 가능) | `['home']` |
+| 홈 | `GET /home`, 한국 날씨·흐름은 `GET /home?market=kr` | `['home', market]` |
 | 검색 | `GET /symbols/search?q=` | `['symbols', q]` |
 | 내 종목 | `GET /my`, `POST /watchlist`, `PATCH /holdings/:symbol`, `DELETE /watchlist/:symbol` | `['my']` |
 | 손절가 제안 | `GET /holdings/:symbol/stop-options` | `['stop-options', symbol]` |

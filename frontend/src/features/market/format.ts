@@ -1,4 +1,4 @@
-import type { MarketCondition } from "@atlas/contracts";
+import type { HomeWeather, MarketCondition } from "@atlas/contracts";
 import { Cloud, CloudRain, Sun, type LucideIcon } from "lucide-react";
 import { kstDayNumber, tradeDay } from "@/shared/lib/time";
 
@@ -110,3 +110,19 @@ export function clearSteps(exposureScore: number | null, missing: string[]) {
 }
 
 export const CONFIDENCE_LABEL: Record<string, string> = { HIGH: "높음", MEDIUM: "보통", LOW: "낮음" };
+
+/** 한국 날씨 기준. 백엔드 backend/src/jobs/kr-breadth.ts KR_WEATHER_RULE과 같이 바꾼다 */
+export const KR_WEATHER_RULE = { rainBelowPercentile: 25 } as const;
+
+/**
+ * 한국 날씨가 맑음이 되는(유지되는) 두 조건. 한국은 판정 스킬이 없어서 상승추세 비율의 1년 위치와 방향만 본다.
+ * 값이 모자라면(이력 60일 미만) null
+ */
+export function krClearSteps(w: HomeWeather) {
+  const { uptrendRatio: ratio, uptrendMedian: median, uptrendSlope: slope } = w;
+  if (ratio == null || median == null || slope == null) return null;
+  return [
+    { done: ratio >= median, text: `상승추세 비율이 1년 가운데값 ${pct(median)} 이상` },
+    { done: slope > 0, text: "상승추세 비율 10일 평균이 오르는 중" },
+  ];
+}

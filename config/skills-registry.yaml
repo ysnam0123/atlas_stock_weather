@@ -85,6 +85,15 @@ skills:
     output: watchlist.json
     timeoutSec: 900
 
+  # ⑤ 한국 AI 계좌 스캔 (Phase 9 B3). KRX 전 종목 60거래일 일봉(trader-kr/cache/krx 캐시) + 토스로 보통주·거래 가능만.
+  # KRX_API_KEY, TOSS_* 가 필요하다. 셋업 계산은 trader-scanner와 같다
+  trader-kr-scanner:
+    runtime: python3
+    script: vendor/day-trader-skill-kr/trader-kr-scanner/scan.py
+    args: [daily, --universe, --source, krx, --out, '{outputDir}/watchlist.json', --show, '0']
+    output: watchlist.json
+    timeoutSec: 900
+
   # Phase 5 VCP. FMP 무료 플랜이 여러 종목 시세 요청을 막아서, 스킬 판정 로직에 Atlas 일봉을 넣는 얇은 실행기로 돌린다.
   # bars.json은 ai_daily가 이번 실행 폴더에 쓴다 (후보 + 관심 종목 + SPY, 2년 일봉). 네트워크 요청 없음
   vcp-screener:

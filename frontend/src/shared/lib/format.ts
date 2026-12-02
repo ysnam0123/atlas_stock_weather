@@ -9,6 +9,9 @@ export const usd = (n: number) =>
 export const money = (n: number, market: Market) => (market === "kr" ? `${Math.round(n).toLocaleString("ko-KR")}원` : usd(n));
 
 /** 입력 칸 라벨에 붙이는 단위 */
+/** 시장 이름 (날씨 패널, 평가 요약) */
+export const marketName = (market: Market) => (market === "kr" ? "한국" : "미국");
+
 export const unitLabel = (market: Market) => (market === "kr" ? "원" : "$");
 
 /** 등락은 기호를 같이 붙인다 (색만으로 구분하지 않는다) */

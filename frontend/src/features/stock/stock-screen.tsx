@@ -301,8 +301,8 @@ function AiHistory({ d }: { d: StockDetail }) {
             <li key={`${p.version}-${p.entryDate}`} className="border-b border-border py-2 text-[14px] tabular-nums last:border-b-0">
               <span className="font-medium">AI {p.version}</span>{" "}
               {p.status === "open"
-                ? `보유 중: ${p.entryDate}에 ${p.shares}주 ${usd(p.entryPrice)}, 손절가 ${usd(p.stopPrice)}`
-                : `${p.entryDate} ${usd(p.entryPrice)}에 사서 ${p.exitDate} ${usd(p.exitPrice ?? 0)}에 팖 (${EXIT_KO[p.exitReason ?? ""] ?? p.exitReason})`}
+                ? `보유 중: ${p.entryDate}에 ${p.shares}주 ${money(p.entryPrice, d.market)}, 손절가 ${money(p.stopPrice, d.market)}`
+                : `${p.entryDate} ${money(p.entryPrice, d.market)}에 사서 ${p.exitDate} ${money(p.exitPrice ?? 0, d.market)}에 팖 (${EXIT_KO[p.exitReason ?? ""] ?? p.exitReason})`}
             </li>
           ))}
           {d.signals.map((s, i) => (
@@ -312,7 +312,7 @@ function AiHistory({ d }: { d: StockDetail }) {
                 {VERDICT_KO[s.verdict] ?? s.verdict}
                 {s.status !== s.verdict && s.status !== "held" && s.status !== "done" && `, ${STATUS_KO[s.status] ?? s.status}`}
                 {s.triggerPrice != null && s.verdict !== "watch" && s.side === "buy" && (
-                  <span className="tabular-nums text-text-secondary">, {usd(s.triggerPrice)} 넘으면</span>
+                  <span className="tabular-nums text-text-secondary">, {money(s.triggerPrice, d.market)} 넘으면</span>
                 )}
               </p>
               {s.note && <p className="text-[12px] text-text-muted">{s.note}</p>}

@@ -76,8 +76,9 @@ Phase 9에서 쓴다. 키는 `.env`의 `DART_API_KEY`, `KRX_API_KEY`이고, 스�
 | trader-analyst (분기 실적) | trader-kr-earnings (분기 매출·영업이익·순이익·EPS, 전년 같은 분기 대비) | DART |
 | trader-pelosi (의원 거래) | trader-kr-insider (임원·주요주주 소유상황·거래계획 보고) | DART |
 | us-stock-analysis (깊게 분석) | trader-kr-masters (그레이엄·버핏·린치 기준, 역DCF) | DART + KRX |
-| 야후 일봉 (`price_bars`) | `krcommon/krxdata.py` (KRX 공식 일봉) | KRX |
-| trader-scanner (일봉 셋업) | trader-kr-scanner `daily --source krx` (후보·필터는 토스, 일봉은 KRX) | KRX + 토스 |
+| 야후 일봉 (`price_bars`) | 백엔드 `krx_daily` (KRX 공식 일봉, `krcommon/krxdata.py`와 같은 호출을 TS로) → `kr_daily` → 수정 일봉 `price_bars` | KRX |
+| uptrend-analyzer (상승추세 비율) | 백엔드 `market_daily_kr` (`backend/src/jobs/kr-breadth.ts`, 같은 Finviz 조건을 KRX 전 종목에) | KRX |
+| trader-scanner (일봉 셋업) | trader-kr-scanner `daily --universe --source krx` (KRX 전 종목 60거래일, 토스로 보통주·거래 가능만) | KRX + 토스 |
 | (없음) | 실시간 현재가 (`krcommon/toss.py`) | 토스 |
 
 - **일봉은 KRX만 쓴다.** 토스증권 일봉 종가는 20:00 NXT 애프터마켓 가격이라 정규장 종가와 다르다(절대 규칙 6).
@@ -85,7 +86,10 @@ Phase 9에서 쓴다. 키는 `.env`의 `DART_API_KEY`, `KRX_API_KEY`이고, 스�
 - KRX 일별매매정보는 `basDd` 하루 호출에 코스피·코스닥 전 종목이 온다. 한국 시장 날씨(시장 폭, 상승추세 비율)는 이걸로 백엔드에서 직접 계산한다(pykrx 불필요). 자료는 다음 날 08:00 KST에 올라온다. 키당 하루 10,000건
 - 스크립트가 작업 폴더(레포 루트)의 `trader-kr/`에 캐시를 쓴다(.gitignore). `--all --dry-run`으로 상태 파일은 쓰지 않고, 중복 제거는 DB 접수번호(`dart:<rcept_no>`)로 한다
 - 저장 (A4): 공시는 `news_items` kind `dart`(제목이 한국어라 번역 안 함, 스킬의 ! 표시는 중요), 임원·주요주주 보고는 kind `insider`(장내 매매·거래계획이면 중요), 분기 실적은 `earnings_facts`(원)
-- KRX 키는 유가증권·코스닥 "일별매매정보"와 "종목기본정보"를 각각 이용신청해야 한다(승인 약 1일)
+- KRX 키는 유가증권·코스닥 "일별매매정보"와 "종목기본정보"를 각각 이용신청해야 한다(승인 약 1일). 2026-12-02 승인, 키 승인과 서비스 승인은 따로라 코스닥이 코스피보다 조금 늦게 열렸다
+- KRX 가격은 수정 전 값이다. `CMPPREVDD_PRC`(대비)는 분할·병합·감자·권리락이 조정된 "기준가" 대비라, 기준가 ≠ 전날 종가인 날의 비율을 그 전 봉에 곱해 수정 일봉을 만든다 (`adjustKrBars`). 2024-11~2026-12에 712종목 1,217번 (대부분 2026년 동전주 병합 1:5·1:10, 상장주식수 변화로 확인)
+- KRX 주식 일별매매정보에는 ETF가 없다. 한국 ETF(KODEX 200 등)는 야후 `.KS`/`.KQ` 그대로
+- 한국 날씨 상승추세 조건은 미국(Monty/Finviz)과 같다: 종가 > 20일선, 종가 > 200일선, 50일선 > 200일선, 52주 저가보다 30% 위, 4주 전보다 위. 기본 조건(분모)은 보통주(우선주·스팩 제외), 종가 1,000원, 시가총액 500억 원, 20일 평균 거래대금 10억 원 이상. 날씨: 1년 가운데값 이상이고 10일 평균이 오르면 맑음, 1년 하위 25% 안이고 10일 평균이 오르지 않으면 비, 그 사이 흐림 (2026-12-02, 판정 스킬이 없어서 직접 정함)
 - 참고만 한 것: [jjlabsio/korea-stock-mcp](https://github.com/jjlabsio/korea-stock-mcp)(MCP 서버라 헤드리스 Claude 허용 툴 규칙과 맞지 않음, API 호출 참고용), [NomaDamas/k-skill](https://github.com/NomaDamas/k-skill) `korean-stock-search`(제3자 프록시 경유, 일괄 수집·DB 구축 금지 조건이 매일 저장과 충돌)
 
 ## 제외한 스킬 (요약)

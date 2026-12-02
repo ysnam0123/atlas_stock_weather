@@ -91,6 +91,11 @@ model MarketSnapshot {
   topRiskZone  String? // Green | Yellow | Orange | Red …
   regime       String? // macro-regime-detector current_regime (contraction, broadening …)
   ftdState     String? // ftd-detector combined_state (CORRECTION, FTD_CONFIRMED, FTD_INVALIDATED …)
+  // 한국 시장 폭 (KRX 전 종목에서 직접 계산, 2026-12-02)
+  advancers Int? // 그날 오른 종목 수
+  decliners Int? // 그날 내린 종목 수
+  universe  Int? // 상승추세 비율의 분모 (기본 조건을 통과한 종목 수)
+  uptrendSlope Float? // 상승추세 비율 10일 평균의 하루 변화
   createdAt       DateTime   @default(now()) @db.Timestamptz
   updatedAt       DateTime   @updatedAt @db.Timestamptz
 
@@ -179,6 +184,39 @@ model PriceBar {
   @@map("price_bars")
 }
 
+// ── Phase 9 한국: KRX 공식 일별매매정보 (2026-12-02) ──────────────────
+
+/// KRX 유가증권·코스닥 일별매매정보 한 줄 (주식 전 종목, ETF는 없다). date는 한국 장 날짜.
+/// 가격은 KRX가 준 그대로(수정 전)다. 분할·병합·권리락은 change(조정된 기준가 대비)로 price_bars를 만들 때 맞춘다
+model KrDaily {
+  date      DateTime @db.Date
+  symbol    String // 6자리 단축코드 (005930)
+  name      String
+  board     String // KOSPI | KOSDAQ
+  open      Float?
+  high      Float?
+  low       Float?
+  close     Float
+  change    Float? // CMPPREVDD_PRC: 기준가 대비. 기준가 = close - change
+  volume    Float
+  value     Float? // 거래대금 (원)
+  marketCap Float?
+  shares    Float?
+
+  @@id([date, symbol])
+  @@index([symbol, date])
+  @@map("kr_daily")
+}
+
+/// KRX에서 받아 본 날. rows가 0이면 휴장일이라 다시 부르지 않는다
+model KrxDay {
+  date      DateTime @id @db.Date
+  rows      Int
+  fetchedAt DateTime @default(now()) @db.Timestamptz
+
+  @@map("krx_days")
+}
+
 // 사용자 설정 한 줄씩 (예: capital = 총 투자금). 계정이 하나뿐인 개인 앱이라 키-값으로 둔다
 model Setting {
   key       String   @id
@@ -195,6 +233,8 @@ model AiAccount {
   id                String       @id @default(uuid())
   /** 규칙 버전 (v1 추세 추종 스윙, v2 원칙 강화). 같은 자금으로 나란히 돌려 비교한다 */
   ruleVersion       String       @default("v1")
+  /** 미국(달러)·한국(원) 계좌는 따로 돈다. 한국은 Phase 9 B3 (2026-12-02) */
+  market            Market       @default(us)
   startCapital      Float
   cash              Float
   active            Boolean      @default(true)

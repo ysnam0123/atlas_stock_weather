@@ -1,8 +1,8 @@
 import type { HomeWeather } from "@atlas/contracts";
-import { Check } from "lucide-react";
 import { Term } from "@/features/learn/term";
 import { clearSteps, CONFIDENCE_LABEL, score, WEATHER_RULE } from "./format";
 import { SectionTitle } from "@/shared/ui/section-title";
+import { StepList } from "./step-list";
 
 const at = (n: number) => `${Math.min(100, Math.max(0, n))}%`;
 
@@ -44,28 +44,7 @@ export function ClearConditions({ weather, titleId = "clear-title" }: { weather:
             지금 <Term id="judgment" /> <span className="font-semibold">{score(s)}</span>
           </p>
 
-          <ul className="mt-4 space-y-3.5">
-            {clear.steps.map((step, i) => (
-              <li key={step.text} className="flex gap-3">
-                {step.done ? (
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-white" aria-label="충족">
-                    <Check size={14} strokeWidth={3} />
-                  </span>
-                ) : (
-                  <span
-                    className={`size-6 shrink-0 rounded-full border-2 ${
-                      i === clear.steps.findIndex((x) => !x.done) ? "border-primary border-dashed" : "border-border"
-                    }`}
-                    aria-label="아직"
-                  />
-                )}
-                <div>
-                  <p className="pt-0.5 text-[15px] leading-snug">{step.text}</p>
-                  {step.note && <p className="mt-1 text-[13px] leading-[1.5] text-text-secondary">{step.note}</p>}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <StepList steps={clear.steps} />
 
           <Inputs weather={weather} />
 

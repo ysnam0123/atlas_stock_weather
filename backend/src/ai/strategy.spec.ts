@@ -84,6 +84,19 @@ describe('stepPosition', () => {
 });
 
 describe('evaluateHolding', () => {
+  const bar = (date: string, close: number): Bar => ({ date, open: close, high: close, low: close, close, volume: 1 });
+
+  it('손절가 아래로 오늘 처음 마감했는지, 며칠째인지 센다', () => {
+    const today = evaluateHolding({ bars: [bar('2026-11-27', 110), bar('2026-11-30', 105), bar('2026-12-01', 95)], stopPrice: 100 })!;
+    expect(today).toMatchObject({ reason: 'stop', days: 1, since: '2026-12-01' });
+    expect(today.detail).toContain('오늘 처음');
+
+    const long = evaluateHolding({ bars: [bar('2026-10-12', 110), bar('2026-10-13', 90), bar('2026-10-14', 92), bar('2026-12-01', 95)], stopPrice: 100 })!;
+    expect(long).toMatchObject({ days: 3, since: '2026-10-13' });
+    expect(long.detail).toContain('3거래일째');
+    expect(long.detail).toContain('10월 13일부터');
+  });
+
   it('손절가 아래 또는 50일선 아래면 매도 신호', () => {
     const down = uptrend().map((b, i, all) => (i === all.length - 1 ? { ...b, close: 40 } : b));
     expect(evaluateHolding({ bars: down, stopPrice: 45 })!.reason).toBe('stop');

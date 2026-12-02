@@ -1,12 +1,14 @@
 import './common/env.js';
 import { Logger, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { AI_DAILY, AiDailyJob } from './ai/ai-daily.job.js';
+import { AI_DAILY, AI_DAILY_KR, AiDailyJob } from './ai/ai-daily.job.js';
 import { BACKFILL_UPTREND, BackfillUptrendJob } from './jobs/backfill-uptrend.job.js';
 import { COMMENTARY_DAILY, CommentaryJob } from './claude/commentary.job.js';
 import { EARNINGS_CALENDAR, EarningsCalendarJob } from './jobs/earnings-calendar.job.js';
 import { JobsModule } from './jobs/jobs.module.js';
+import { KRX_DAILY, KrxDailyJob } from './jobs/krx-daily.job.js';
 import { MARKET_DAILY, MarketDailyJob } from './jobs/market-daily.job.js';
+import { MARKET_DAILY_KR, MarketDailyKrJob } from './jobs/market-daily-kr.job.js';
 import { PRICES_DAILY, PRICES_DAILY_KR, PricesService } from './jobs/prices.service.js';
 import { STOCK_INTEL_KR, StockIntelKrJob } from './jobs/stock-intel-kr.job.js';
 import { STOCK_INTEL, StockIntelJob } from './jobs/stock-intel.job.js';
@@ -28,7 +30,10 @@ const jobs: Record<string, () => Promise<unknown>> = {
   [SYMBOLS_KR]: () => app.get(SymbolsKrJob).run(),
   [PRICES_DAILY]: () => app.get(PricesService).runDaily(),
   [PRICES_DAILY_KR]: () => app.get(PricesService).runDaily('kr'),
+  [MARKET_DAILY_KR]: () => app.get(MarketDailyKrJob).run(),
+  [KRX_DAILY]: () => app.get(KrxDailyJob).run(),
   [AI_DAILY]: () => app.get(AiDailyJob).run(),
+  [AI_DAILY_KR]: () => app.get(AiDailyJob).run('kr'),
   [EARNINGS_CALENDAR]: () => app.get(EarningsCalendarJob).run(),
   [COMMENTARY_DAILY]: () => app.get(CommentaryJob).run(),
   [STOCK_INTEL]: () => app.get(StockIntelJob).run(),

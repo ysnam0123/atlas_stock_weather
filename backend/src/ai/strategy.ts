@@ -1,6 +1,8 @@
 // AI 모의 계좌의 매매 규칙 "추세 추종 스윙 v1". 전부 결정론적 계산이다 (절대 규칙 2).
 // 스캐너(trader-scanner)가 찾은 셋업 → 이 규칙이 판단·계획 → ai_daily가 조건부 매수로 모의 체결.
-// 규칙을 바꾸면 docs/ai-duel.md와 화면 문구도 같이 바꾼다.
+// 규칙을 바꾸면 docs/ai-duel.md와 화면 문구도 같이 바꾼다. 시장별 차이(호가·표기·비용)는 markets.ts가 넘긴다.
+
+import { type AiMarketRules, US_AI } from './markets.js';
 
 export interface Bar {
   date: string; // 뉴욕 장 날짜
@@ -75,8 +77,6 @@ export function atr(bars: Bar[], period: number = RULES.atrPeriod): number | nul
   return sum / period;
 }
 
-const usd = (n: number) => `$${n.toFixed(2)}`;
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * 조건부 매수 (가격이 오르면 사는 주문, buy stop). 신호 날 고가를 1센트 넘으면 산다.
@@ -107,18 +107,18 @@ export interface VcpInfo {
 export const vcpActive = (v: VcpInfo | null | undefined): v is VcpInfo =>
   !!v && v.valid && (v.state === 'Pre-breakout' || v.state === 'Breakout');
 
-/** 조건부 매수가: 쓸 수 있는 VCP가 있고 종가가 피벗 아래면 피벗 + 1센트, 아니면 신호 날 고가 + 1센트 */
-export function triggerPrice(signalBar: Bar, vcp?: VcpInfo | null): number {
-  if (vcpActive(vcp) && vcp.pivot > signalBar.close) return round2(vcp.pivot + ENTRY.offset);
-  return round2(signalBar.high + ENTRY.offset);
+/** 조건부 매수가: 쓸 수 있는 VCP가 있고 종가가 피벗 아래면 피벗 바로 위, 아니면 신호 날 고가 바로 위 (미국 1센트, 한국 1호가) */
+export function triggerPrice(signalBar: Bar, vcp?: VcpInfo | null, px: AiMarketRules = US_AI): number {
+  if (vcpActive(vcp) && vcp.pivot > signalBar.close) return px.above(vcp.pivot);
+  return px.above(signalBar.high);
 }
 
 /** 셋업 설명. VCP는 수축 횟수와 피벗까지 함께 */
-export function setupDetail(setups: string[], vcp?: VcpInfo | null): string {
+export function setupDetail(setups: string[], vcp?: VcpInfo | null, px: AiMarketRules = US_AI): string {
   return setups
     .map((s) =>
       s === 'vcp' && vcp
-        ? `VCP 수축 ${vcp.contractions}번, 피벗 ${usd(vcp.pivot)}(종가가 ${vcp.distancePct >= 0 ? '+' : ''}${vcp.distancePct.toFixed(1)}%)`
+        ? `VCP 수축 ${vcp.contractions}번, 피벗 ${px.fmt(vcp.pivot)}(종가가 ${vcp.distancePct >= 0 ? '+' : ''}${vcp.distancePct.toFixed(1)}%)`
         : (SETUP_LABEL[s] ?? s),
     )
     .join(', ');
@@ -157,8 +157,11 @@ export function evaluateBuy(input: {
   bars: Bar[];
   condition: Condition | null;
   vcp?: VcpInfo | null;
+  prices?: AiMarketRules;
 }): BuyEvaluation {
   const { bars, setups, rsi, condition, vcp } = input;
+  const px = input.prices ?? US_AI;
+  const usd = px.fmt;
   const last = bars[bars.length - 1];
   const closes = bars.map((b) => b.close);
   const ma50 = sma(closes, 50);
@@ -181,7 +184,7 @@ export function evaluateBuy(input: {
       key: 'setup',
       label: '추세 추종 셋업',
       pass: strong.length > 0,
-      detail: setupDetail(setups, vcp),
+      detail: setupDetail(setups, vcp, px),
     },
     {
       key: 'trend',
@@ -217,15 +220,15 @@ export function evaluateBuy(input: {
   const stockOk = checks.filter((c) => c.key !== 'market').every((c) => c.pass);
   const verdict: BuyEvaluation['verdict'] = !stockOk ? 'watch' : condition === 'clear' ? 'buy' : 'hold';
 
-  const trigger = triggerPrice(last, vcp);
+  const trigger = triggerPrice(last, vcp, px);
   let stopPrice: number | null = null;
   let targetPrice: number | null = null;
   let exitPlanKo: string | null = null;
   if (a != null && a > 0) {
-    stopPrice = round2(last.close - a * RULES.atrMult);
+    stopPrice = px.floor(last.close - a * RULES.atrMult);
     const risk = trigger - stopPrice;
-    targetPrice = round2(trigger + risk * RULES.rewardRisk);
-    exitPlanKo = exitPlan(trigger, stopPrice, targetPrice);
+    targetPrice = px.round(trigger + risk * RULES.rewardRisk);
+    exitPlanKo = exitPlan(trigger, stopPrice, targetPrice, px);
   }
 
   // 셋업 이름은 화면에 따로 나오므로 판단 문장에서는 되풀이하지 않는다
@@ -240,7 +243,8 @@ export function evaluateBuy(input: {
   return { verdict, checks, closePrice: last.close, triggerPrice: trigger, stopPrice, targetPrice, reasonKo, exitPlanKo };
 }
 
-export function exitPlan(entry: number, stop: number, target: number): string {
+export function exitPlan(entry: number, stop: number, target: number, px: AiMarketRules = US_AI): string {
+  const usd = px.fmt;
   const risk = entry - stop;
   return [
     `손절: ${usd(stop)} (−${(((entry - stop) / entry) * 100).toFixed(1)}%)에 닿으면 그 가격에 정리`,
@@ -289,16 +293,53 @@ export function stepPosition(pos: OpenPosition, bar: Bar, ma50: number | null, b
   return { kind: 'hold' };
 }
 
-/** 내 보유 종목을 AI 규칙으로 보면 팔 자리인가. 손절가가 없으면 50일선만 본다 */
-export function evaluateHolding(input: { bars: Bar[]; stopPrice: number | null }): { reason: string; detail: string } | null {
-  const last = input.bars[input.bars.length - 1];
+export interface HoldingExit {
+  reason: 'stop' | 'ma50';
+  detail: string;
+  /** 지금까지 이어진 조건의 첫날 (그날 종가로 처음 걸렸다) */
+  since: string;
+  /** since부터 오늘까지 거래일 수. 1이면 오늘 처음 걸렸다 */
+  days: number;
+}
+
+/** "2026-10-13" → "10월 13일" */
+export const monthDay = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
+
+/**
+ * 내 보유 종목을 AI 규칙으로 보면 팔 자리인가. 손절가가 없으면 50일선만 본다.
+ * 조건이 언제부터 이어졌는지도 센다. 몇 주째 손절가 아래인 종목을 "오늘 생긴 일"처럼 알리지 않으려고 (2026-12-02 사용자 피드백).
+ */
+export function evaluateHolding(input: { bars: Bar[]; stopPrice: number | null; stopNote?: string; prices?: AiMarketRules }): HoldingExit | null {
+  const fmt = (input.prices ?? US_AI).fmt;
+  const { bars, stopPrice } = input;
+  const last = bars[bars.length - 1];
   if (!last) return null;
-  if (input.stopPrice != null && last.close <= input.stopPrice) {
-    return { reason: 'stop', detail: `종가 ${usd(last.close)}가 손절가 ${usd(input.stopPrice)} 아래` };
+  const closes = bars.map((b) => b.close);
+  /** 오늘부터 거꾸로, 조건이 이어진 거래일 수 */
+  const streak = (hit: (i: number) => boolean) => {
+    let i = bars.length - 1;
+    while (i >= 0 && hit(i)) i--;
+    return bars.length - 1 - i;
+  };
+  const describe = (what: string, days: number, since: string) =>
+    days <= 1
+      ? `${what} 아래로 오늘 처음 마감 (종가 ${fmt(last.close)})`
+      : `${what} 아래에서 ${days}거래일째 마감 중, ${monthDay(since)}부터 (종가 ${fmt(last.close)})`;
+
+  if (stopPrice != null && last.close <= stopPrice) {
+    const days = streak((i) => bars[i].close <= stopPrice);
+    const since = bars[bars.length - days].date;
+    const what = `손절가 ${fmt(stopPrice)}${input.stopNote ? `(${input.stopNote})` : ''}`;
+    return { reason: 'stop', detail: describe(what, days, since), since, days };
   }
-  const ma50 = sma(input.bars.map((b) => b.close), 50);
+  const ma50 = sma(closes, 50);
   if (ma50 != null && last.close < ma50) {
-    return { reason: 'ma50', detail: `종가 ${usd(last.close)}가 50일선 ${usd(ma50)} 아래` };
+    const days = streak((i) => {
+      const m = sma(closes.slice(0, i + 1), 50);
+      return m != null && closes[i] < m;
+    });
+    const since = bars[bars.length - days].date;
+    return { reason: 'ma50', detail: describe(`50일선 ${fmt(ma50)}`, days, since), since, days };
   }
   return null;
 }

@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { AiAccount } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { AI_DAILY, AiDailyJob, BENCHMARK } from './ai-daily.job.js';
+import { AI_DAILY, AI_DAILY_KR, AiDailyJob } from './ai-daily.job.js';
+import { type AiMarket, aiMarket } from './markets.js';
 import { EXIT_LABEL, SETUP_LABEL } from './strategy.js';
 import { mySize } from './strategy-v2.js';
 import { krTradedSymbols, US_ONLY } from '../common/markets.js';
@@ -33,28 +34,30 @@ export class AiService {
     private readonly job: AiDailyJob,
   ) {}
 
-  /** v1·v2 계좌를 같은 시작 자금으로 새로 연다. 이전 계좌들은 기록으로만 남는다 */
-  async startAccounts(raw: unknown) {
+  /** 그 시장의 v1·v2 계좌를 같은 시작 자금으로 새로 연다. 그 시장의 이전 계좌들은 기록으로만 남는다 */
+  async startAccounts(raw: unknown, market: AiMarket = 'us') {
+    const px = aiMarket(market);
     const startCapital = typeof raw === 'string' ? Number(raw) : raw;
-    if (typeof startCapital !== 'number' || !Number.isFinite(startCapital) || startCapital < 100) {
-      throw new BadRequestException('시작 자금은 $100 이상이어야 해요');
+    if (typeof startCapital !== 'number' || !Number.isFinite(startCapital) || startCapital < px.minCapital) {
+      throw new BadRequestException(`시작 자금은 ${px.fmt(px.minCapital)} 이상이어야 해요`);
     }
-    const latest = await this.prisma.priceBar.findFirst({ where: { symbol: BENCHMARK }, orderBy: { date: 'desc' } });
-    await this.prisma.aiAccount.updateMany({ where: { active: true }, data: { active: false } });
+    // 이 날 다음 봉부터 처리한다. 비교 지수 일봉이 아직 없으면 첫 실행 때 정해진다
+    const latest = await this.prisma.priceBar.findFirst({ where: { symbol: px.benchmark }, orderBy: { date: 'desc' } });
+    await this.prisma.aiAccount.updateMany({ where: { active: true, market }, data: { active: false } });
     const created = await Promise.all(
       RULE_VERSIONS.map((ruleVersion) =>
         this.prisma.aiAccount.create({
-          data: { ruleVersion, startCapital, cash: startCapital, lastProcessedDate: latest?.date ?? null },
+          data: { ruleVersion, market, startCapital, cash: startCapital, lastProcessedDate: latest?.date ?? null },
         }),
       ),
     );
-    return { startCapital, accounts: created.map((a) => ({ id: a.id, ruleVersion: a.ruleVersion })) };
+    return { market, startCapital, accounts: created.map((a) => ({ id: a.id, ruleVersion: a.ruleVersion })) };
   }
 
   /** 지금 한 번 돌린다. 스캔에 몇 분 걸려서 기다리지 않는다 */
-  trigger() {
-    void this.job.run();
-    return { accepted: AI_DAILY };
+  trigger(market: AiMarket = 'us') {
+    void this.job.run(market);
+    return { accepted: market === 'kr' ? AI_DAILY_KR : AI_DAILY };
   }
 
   private async closes(symbols: string[]) {
@@ -74,10 +77,12 @@ export class AiService {
     return new Map(rows.map((r) => [r.symbol, r]));
   }
 
-  async duel() {
-    const accounts = await this.prisma.aiAccount.findMany({ where: { active: true }, orderBy: { ruleVersion: 'asc' } });
+  /** 한국(kr)은 내 성적을 아직 재지 않는다 (총 투자금·내 계좌 가치가 달러 기준) */
+  async duel(market: AiMarket = 'us') {
+    const px = aiMarket(market);
+    const accounts = await this.prisma.aiAccount.findMany({ where: { active: true, market }, orderBy: { ruleVersion: 'asc' } });
     const lastRun = await this.prisma.run.findFirst({
-      where: { kind: AI_DAILY },
+      where: { kind: market === 'kr' ? AI_DAILY_KR : AI_DAILY },
       orderBy: { startedAt: 'desc' },
       select: { status: true, startedAt: true, finishedAt: true, error: true },
     });
@@ -89,18 +94,20 @@ export class AiService {
       finishedAt: lastRun.finishedAt?.toISOString() ?? null,
       error: lastRun.error,
     };
-    if (!accounts.length) return { capital, accounts: [], me: null, benchmarkPct: null, series: [], lastRun: runView };
+    const head = { market, benchmarkLabel: px.benchmarkLabel, capital };
+    if (!accounts.length) return { ...head, accounts: [], me: null, benchmarkPct: null, series: [], lastRun: runView };
 
     // 대결 시작일 = 가장 이른 계좌의 시작 처리일
     const startDate = accounts.map((a) => a.lastProcessedDate ?? a.startedAt).reduce((a, b) => (a < b ? a : b));
     const holdings = await this.prisma.holding.findMany({ where: US_ONLY });
-    const views = await Promise.all(accounts.map((a) => this.accountView(a, capital)));
+    // 내 계좌 기준 수량은 총 투자금(달러)으로 재서 미국 신호에만 붙인다
+    const views = await Promise.all(accounts.map((a) => this.accountView(a, market === 'us' ? capital : null)));
     const closes = await this.closes(holdings.map((h) => h.symbol));
 
     // 내 성적 (총 투자금이 있어야 비교할 수 있다)
     let me = null;
     const myEquity = await this.prisma.myEquity.findMany({ where: { date: { gte: startDate } }, orderBy: { date: 'asc' } });
-    if (capital) {
+    if (capital && market === 'us') {
       const krTraded = await krTradedSymbols(this.prisma);
       const [realizedAll, sells] = await Promise.all([
         this.prisma.trade.aggregate({ where: { symbol: { notIn: krTraded } }, _sum: { realizedPnl: true } }),
@@ -123,7 +130,7 @@ export class AiService {
     }
 
     // 벤치마크와 수익률 곡선 (대결 시작 = 0%)
-    const spy = await this.prisma.priceBar.findMany({ where: { symbol: BENCHMARK, date: { gte: startDate } }, orderBy: { date: 'asc' } });
+    const spy = await this.prisma.priceBar.findMany({ where: { symbol: px.benchmark, date: { gte: startDate } }, orderBy: { date: 'asc' } });
     const spyBase = spy[0]?.close;
     const benchmarkPct = spyBase && spy.length ? (spy.at(-1)!.close / spyBase - 1) * 100 : null;
     const meBase = myEquity[0]?.equity;
@@ -137,7 +144,7 @@ export class AiService {
     }));
 
     return {
-      capital,
+      ...head,
       accounts: views.map((v) => ({ ...v, equityByDate: undefined })),
       me,
       benchmarkPct,

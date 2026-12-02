@@ -246,13 +246,17 @@ export class CommentaryJob {
     };
   }
 
-  /** 가장 최근 장의 AI 신호 중 아직 해설이 없는 것 (v1·v2 계좌 모두) */
+  /** 가장 최근 장의 AI 신호 중 아직 해설이 없는 것 (v1·v2, 미국·한국 계좌 모두). 한국 계좌는 한국 날씨를 붙인다 */
   private async signalInput(weather: string | null) {
     const accounts = await this.prisma.aiAccount.findMany({ where: { active: true } });
-    return (await Promise.all(accounts.map((a) => this.accountSignals(a.id, a.ruleVersion, weather)))).flat();
+    const kr = await this.prisma.marketSnapshot.findFirst({ where: { market: 'kr', condition: { not: null } }, orderBy: { tradeDate: 'desc' } });
+    const krWeather = kr?.condition ? (CONDITION_KO[kr.condition] ?? kr.condition) : null;
+    return (
+      await Promise.all(accounts.map((a) => this.accountSignals(a.id, a.ruleVersion, a.market === 'kr' ? krWeather : weather, a.market)))
+    ).flat();
   }
 
-  private async accountSignals(accountId: string, ruleVersion: string, weather: string | null) {
+  private async accountSignals(accountId: string, ruleVersion: string, weather: string | null, market: 'us' | 'kr') {
     const account = { id: accountId };
     const latest = await this.prisma.aiSignal.findFirst({ where: { accountId: account.id }, orderBy: { date: 'desc' } });
     if (!latest) return [];
@@ -275,6 +279,7 @@ export class CommentaryJob {
       symbol: r.symbol,
       name: nameOf.get(r.symbol) ?? r.symbol,
       ruleVersion,
+      market: market === 'kr' ? '한국 (가격은 원)' : '미국 (가격은 달러)',
       marketWeather: weather,
       verdict: r.verdict,
       setups: r.setups.map((s) => SETUP_LABEL[s] ?? s),

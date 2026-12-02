@@ -1,4 +1,4 @@
-import type { AiDuelResponse, TradeInput, TradeRow } from "@atlas/contracts";
+import type { AiDuelResponse, Market, TradeInput, TradeRow } from "@atlas/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { myKey } from "@/features/my/use-my";
 import { api } from "@/shared/api/client";
@@ -6,27 +6,29 @@ import { api } from "@/shared/api/client";
 export const aiKey = ["ai"] as const;
 export const tradesKey = ["trades"] as const;
 
-export function useAiDuel() {
+/** 시장별 AI 계좌. 한국은 따로 열고 따로 돈다 (docs/ai-duel.md 한국 계좌) */
+export function useAiDuel(market: Market = "us", enabled = true) {
   return useQuery({
-    queryKey: aiKey,
-    queryFn: () => api.get<AiDuelResponse>("/ai"),
+    queryKey: [...aiKey, market],
+    queryFn: () => api.get<AiDuelResponse>(market === "kr" ? "/ai?market=kr" : "/ai"),
+    enabled,
     // AI가 도는 동안(스캔 몇 분)은 10초마다 다시 본다
     refetchInterval: (q) => (q.state.data?.lastRun?.status === "running" ? 10_000 : false),
   });
 }
 
-export function useStartAiAccount() {
+export function useStartAiAccount(market: Market) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (startCapital: number) => api.post<{ id: string }>("/ai/account", { startCapital }),
+    mutationFn: (startCapital: number) => api.post<{ id: string }>("/ai/account", { startCapital, market }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: aiKey }),
   });
 }
 
-export function useRunAi() {
+export function useRunAi(market: Market) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post<{ accepted: string }>("/ai/run"),
+    mutationFn: () => api.post<{ accepted: string }>(market === "kr" ? "/ai/run?market=kr" : "/ai/run"),
     // 실행이 시작돼 running 기록이 생길 즈음 다시 받는다
     onSuccess: () => setTimeout(() => queryClient.invalidateQueries({ queryKey: aiKey }), 1500),
   });

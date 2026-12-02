@@ -1,11 +1,13 @@
 "use client";
 
-import type { AiAccountView, AiDuelResponse, AiRuleVersion, AiScore } from "@atlas/contracts";
+import type { AiAccountView, AiDuelResponse, AiRuleVersion, AiScore, Market } from "@atlas/contracts";
 import { Play, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { SectionTitle } from "@/shared/ui/section-title";
-import { changeText, displayName, usd } from "@/shared/lib/format";
+import { changeText, displayName, money } from "@/shared/lib/format";
+import { useMarketView } from "@/shared/store/market-view";
+import { Segmented } from "@/shared/ui/segmented";
 import { useMy } from "@/features/my/use-my";
 import { formatKstDateTime } from "@/shared/lib/time";
 import { PANEL } from "@/shared/ui/panel";
@@ -22,18 +24,34 @@ const EXIT_KO: Record<string, string> = {
   ema21: "21일 지수선 이탈",
 };
 
-/** 규칙 버전 한 줄 설명 (자세한 규칙은 docs/ai-duel.md) */
-const VERSION_NOTE: Record<AiRuleVersion, string> = {
-  v1: "20일 신고가·깃발형 + 50일선 위 + 거래량 1.2배. 손절 ATR×2, 목표 +2R에서 정리",
-  v2: "v1 + 이동평균 정배열·52주 고점 근처·S&P 500보다 강함·거래량 1.5배, 갭 3% 넘으면 추격 안 함. 손절 최대 −8%, +1R 뒤 본전 보호, 목표 없이 21일선 이탈에 정리, 최대 6종목",
-};
+/** 규칙 버전 한 줄 설명 (자세한 규칙은 docs/ai-duel.md). 비교 지수만 시장마다 다르다 */
+const versionNote = (v: AiRuleVersion, benchmark: string) =>
+  v === "v1"
+    ? "20일 신고가·깃발형 + 50일선 위 + 거래량 1.2배. 손절 ATR×2, 목표 +2R에서 정리"
+    : `v1 + 이동평균 정배열·52주 고점 근처·${benchmark}보다 강함·거래량 1.5배, 갭 3% 넘으면 추격 안 함. 손절 최대 −8%, +1R 뒤 본전 보호, 목표 없이 21일선 이탈에 정리, 최대 6종목`;
+
+const AI_MARKETS = [
+  { value: "us", label: "미국" },
+  { value: "kr", label: "한국" },
+] as const satisfies readonly { value: Market; label: string }[];
+
+/** 자동 실행 시각. 한국은 KRX 자료가 08시에 올라온 뒤 */
+const AUTO_RUN: Record<Market, string> = { us: "화~토 오후 1시 30분", kr: "화~토 오전 8시 40분" };
+
+/** 한국 계좌는 수수료 0.015%(양쪽)와 매도 거래세 0.20%를 빼고 잰다 (backend ai/markets.ts) */
+const COST_NOTE: Record<Market, string | null> = { us: null, kr: "수수료 0.015%와 매도 거래세 0.20%를 빼고 잰 성적이에요." };
 const pct = (n: number | null) => (n == null ? "—" : `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}%`);
 
-/** AI 대결: AI 모의 계좌 두 개(v1 추세 추종, v2 원칙 강화) vs 내 매매 기록. 신호는 참고용, 선택과 주문은 사용자 */
+/**
+ * AI 대결: AI 모의 계좌 두 개(v1 추세 추종, v2 원칙 강화) vs 내 매매 기록. 신호는 참고용, 선택과 주문은 사용자.
+ * 미국·한국 계좌는 따로다. 전환은 홈·시장과 같은 "볼 시장"을 쓴다 (전체면 미국)
+ */
 export function AiScreen() {
-  const { data, isPending, isError, refetch } = useAiDuel();
+  const { view, setView } = useMarketView();
+  const market: Market = view === "kr" ? "kr" : "us";
+  const { data, isPending, isError, refetch } = useAiDuel(market);
   const [startOpen, setStartOpen] = useState(false);
-  const runAi = useRunAi();
+  const runAi = useRunAi(market);
   const running = data?.lastRun?.status === "running" || runAi.isPending;
 
   return (
@@ -41,7 +59,10 @@ export function AiScreen() {
       <div className={`${PANEL} lg:p-8`}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
-            <h1 className="text-[24px] font-semibold tracking-[-0.02em]">AI 대결</h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-[24px] font-semibold tracking-[-0.02em]">AI 대결</h1>
+              <Segmented label="시장" options={AI_MARKETS} value={market} onChange={setView} className="w-40" />
+            </div>
             <p className="mt-1 text-[14px] leading-[1.55] text-text-secondary">
               규칙이 다른 AI 두 개가 같은 자금으로 모의 계좌를 굴려요. 매일 차트 스캐너가 찾은 같은 셋업을 각자 자기 규칙으로
               판단하고, 통과하면 &ldquo;신호 날 고가를 넘으면 산다&rdquo;는 조건부 주문을 걸어 규칙대로 사고팝니다. 실제 주문은 하지 않아요. 나는 &ldquo;기록&rdquo;에
@@ -74,7 +95,7 @@ export function AiScreen() {
           <p className="mt-3 text-[13px] text-text-muted">
             {data.lastRun.status === "running"
               ? "AI가 시장을 스캔하는 중이에요. 몇 분 걸려요. 끝나면 자동으로 바뀌어요."
-              : `마지막 실행 ${formatKstDateTime(new Date(data.lastRun.startedAt))}${data.lastRun.status === "failed" ? ", 실패" : ""}. 화~토 오후 1시 30분에 자동으로 돌아요.`}
+              : `마지막 실행 ${formatKstDateTime(new Date(data.lastRun.startedAt))}${data.lastRun.status === "failed" ? ", 실패" : ""}. ${AUTO_RUN[market]}에 자동으로 돌아요.`}
           </p>
         )}
       </div>
@@ -92,7 +113,9 @@ export function AiScreen() {
         <div className={PANEL}>
           <SectionTitle id="start-title">AI 계좌 열기</SectionTitle>
           <p className="mt-2 text-[15px] leading-[1.5] text-text-secondary">
-            AI v1·v2에게 같은 시작 자금을 주면 대결이 시작돼요. 내 총 투자금과 같게 두면 비교가 공정해요.
+            {market === "kr"
+              ? "한국 AI v1·v2에게 같은 시작 자금(원)을 주면 시작돼요. 미국 계좌와 따로 돌고, 코스피 200과 비교해요."
+              : "AI v1·v2에게 같은 시작 자금을 주면 대결이 시작돼요. 내 총 투자금과 같게 두면 비교가 공정해요."}
           </p>
           <button
             type="button"
@@ -106,12 +129,20 @@ export function AiScreen() {
         <Duel data={data} />
       )}
 
-      <StartSheet open={startOpen} onClose={() => setStartOpen(false)} defaultCapital={data?.capital ?? null} replacing={!!data?.accounts.length} />
+      <StartSheet
+        key={market}
+        market={market}
+        open={startOpen}
+        onClose={() => setStartOpen(false)}
+        defaultCapital={market === "us" ? (data?.capital ?? null) : null}
+        replacing={!!data?.accounts.length}
+      />
     </div>
   );
 }
 
 function Duel({ data }: { data: AiDuelResponse }) {
+  const { market } = data;
   // 모바일은 좁아서 버전 하나씩 전환해 본다. 데스크톱은 v1 | v2를 나란히
   const [version, setVersion] = useState<AiRuleVersion>("v2");
 
@@ -120,15 +151,15 @@ function Duel({ data }: { data: AiDuelResponse }) {
       {/* 위: 성적과 수익률 곡선 */}
       <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
         <section aria-labelledby="score-title" className={PANEL}>
-          <SectionTitle id="score-title" aside={data.benchmarkPct != null ? `S&P 500 ${pct(data.benchmarkPct)}` : undefined}>
+          <SectionTitle id="score-title" aside={data.benchmarkPct != null ? `${data.benchmarkLabel} ${pct(data.benchmarkPct)}` : undefined}>
             성적
           </SectionTitle>
-          <Scoreboard accounts={data.accounts} me={data.me} capital={data.capital} />
+          <Scoreboard accounts={data.accounts} me={data.me} capital={data.capital} market={market} />
         </section>
         <section aria-labelledby="curve-title" className={PANEL}>
           <SectionTitle id="curve-title">수익률 곡선</SectionTitle>
           <div className="mt-3">
-            <DuelChart series={data.series} />
+            <DuelChart series={data.series} benchmarkLabel={data.benchmarkLabel} />
           </div>
         </section>
       </div>
@@ -156,8 +187,8 @@ function Duel({ data }: { data: AiDuelResponse }) {
         {data.accounts.map((a) => (
           <div key={a.version} className={`space-y-4 lg:space-y-5 ${a.version === version ? "" : "max-lg:hidden"}`}>
             {/* 거래(보유·지난 거래)를 위에 둬야 v1·v2 줄이 맞는다. 신호는 길이가 들쭉날쭉하다 */}
-            <Positions view={a} />
-            <VersionSignals view={a} />
+            <Positions view={a} market={market} />
+            <VersionSignals view={a} market={market} benchmarkLabel={data.benchmarkLabel} />
           </div>
         ))}
       </div>
@@ -166,7 +197,7 @@ function Duel({ data }: { data: AiDuelResponse }) {
 }
 
 /** 한 버전의 신호 카드: 제목(버전 색), 규칙 한 줄, 매수·매도·관찰 탭 */
-function VersionSignals({ view }: { view: AiAccountView }) {
+function VersionSignals({ view, market, benchmarkLabel }: { view: AiAccountView; market: Market; benchmarkLabel: string }) {
   const tone = view.version === "v1" ? "bg-primary" : "bg-sector-healthcare";
   return (
     <section aria-labelledby={`signals-${view.version}`} className={PANEL}>
@@ -174,20 +205,21 @@ function VersionSignals({ view }: { view: AiAccountView }) {
         <span className={`size-2.5 shrink-0 rounded-full ${tone}`} aria-hidden />
         <SectionTitle id={`signals-${view.version}`}>{view.label}</SectionTitle>
       </div>
-      <p className="mt-1.5 text-[13px] leading-[1.5] text-text-muted">{VERSION_NOTE[view.version]}</p>
+      <p className="mt-1.5 text-[13px] leading-[1.5] text-text-muted">{versionNote(view.version, benchmarkLabel)}</p>
       {view.signals.length === 0 ? (
         <p className="mt-3 text-[15px] leading-[1.5] text-text-secondary">
-          아직 신호가 없어요. &ldquo;지금 실행&rdquo;을 누르거나, 화~토 오후 1시 30분 자동 실행을 기다려 주세요.
+          아직 신호가 없어요. &ldquo;지금 실행&rdquo;을 누르거나, {AUTO_RUN[market]} 자동 실행을 기다려 주세요.
         </p>
       ) : (
-        <SignalTabs key={view.version} signals={view.signals} />
+        <SignalTabs key={view.version} signals={view.signals} market={market} />
       )}
     </section>
   );
 }
 
 /** 선택한 버전의 AI 보유 종목과 지난 거래 */
-function Positions({ view }: { view: AiAccountView }) {
+function Positions({ view, market }: { view: AiAccountView; market: Market }) {
+  const usd = (n: number) => money(n, market);
   return (
     <section aria-labelledby={`ai-pos-${view.version}`} className={PANEL}>
       <div className="flex items-baseline justify-between gap-3">
@@ -251,7 +283,10 @@ function Positions({ view }: { view: AiAccountView }) {
   );
 }
 
-function Scoreboard({ accounts, me, capital }: { accounts: AiAccountView[]; me: AiScore | null; capital: number | null }) {
+function Scoreboard({ accounts, me, capital, market }: { accounts: AiAccountView[]; me: AiScore | null; capital: number | null; market: Market }) {
+  const usd = (n: number) => money(n, market);
+  // 내 성적은 총 투자금(달러)으로 재서 미국만. 한국은 AI 두 계좌만 비교한다
+  const showMe = market === "us";
   const rows: { label: string; get: (s: AiScore) => string }[] = [
     { label: "수익률", get: (s) => pct(s.returnPct) },
     { label: "계좌 가치", get: (s) => usd(s.equity) },
@@ -273,7 +308,7 @@ function Scoreboard({ accounts, me, capital }: { accounts: AiAccountView[]; me: 
                 AI {a.version}
               </th>
             ))}
-            <th className="py-1.5 text-right font-semibold text-text">나</th>
+            {showMe && <th className="py-1.5 text-right font-semibold text-text">나</th>}
           </tr>
         </thead>
         <tbody>
@@ -285,17 +320,19 @@ function Scoreboard({ accounts, me, capital }: { accounts: AiAccountView[]; me: 
                   {r.get(a.score)}
                 </td>
               ))}
-              <td className="py-2 text-right">{me ? r.get(me) : "—"}</td>
+              {showMe && <td className="py-2 text-right">{me ? r.get(me) : "—"}</td>}
             </tr>
           ))}
         </tbody>
       </table>
-      {!me && capital == null && (
+      {showMe && !me && capital == null && (
         <p className="mt-3 text-[13px] leading-[1.5] text-text-muted">
           총 투자금을 넣으면 내 성적도 같이 잴 수 있어요. 홈 맨 위 &ldquo;총 투자금 넣기&rdquo;에서 넣어 주세요.
         </p>
       )}
+      {COST_NOTE[market] && <p className="mt-3 text-[13px] leading-[1.5] text-text-muted">{COST_NOTE[market]}</p>}
       <p className="mt-3 text-[13px] leading-[1.5] text-text-muted">
+        {!showMe && "한국 계좌는 아직 내 성적과 비교하지 않아요. "}
         내 성적은{" "}
         <Link href="/records" className="text-primary">
           기록
@@ -307,29 +344,50 @@ function Scoreboard({ accounts, me, capital }: { accounts: AiAccountView[]; me: 
 }
 
 function StartSheet({
+  market,
   open,
   onClose,
   defaultCapital,
   replacing,
 }: {
+  market: Market;
   open: boolean;
   onClose: () => void;
   defaultCapital: number | null;
   replacing: boolean;
 }) {
   return (
-    <Sheet open={open} onClose={onClose} title={replacing ? "AI v1·v2 새로 시작" : "AI 시작 자금"}>
-      {open && <StartForm onDone={onClose} defaultCapital={defaultCapital} replacing={replacing} />}
+    <Sheet open={open} onClose={onClose} title={`${market === "kr" ? "한국 " : ""}${replacing ? "AI v1·v2 새로 시작" : "AI 시작 자금"}`}>
+      {open && <StartForm market={market} onDone={onClose} defaultCapital={defaultCapital} replacing={replacing} />}
     </Sheet>
   );
 }
 
-function StartForm({ onDone, defaultCapital, replacing }: { onDone: () => void; defaultCapital: number | null; replacing: boolean }) {
-  const [value, setValue] = useState(String(defaultCapital ?? 10000));
-  const start = useStartAiAccount();
+/** 시작 자금 고르기. 미국은 달러(내 총 투자금 버튼), 한국은 원 */
+const CAPITAL: Record<Market, { default: number; min: number; presets: number[]; unit: string }> = {
+  us: { default: 10_000, min: 100, presets: [5_000, 10_000, 50_000], unit: "$" },
+  kr: { default: 10_000_000, min: 100_000, presets: [5_000_000, 10_000_000, 50_000_000], unit: "원" },
+};
+
+function StartForm({
+  market,
+  onDone,
+  defaultCapital,
+  replacing,
+}: {
+  market: Market;
+  onDone: () => void;
+  defaultCapital: number | null;
+  replacing: boolean;
+}) {
+  const cfg = CAPITAL[market];
+  const usd = (n: number) => money(n, market);
+  const [value, setValue] = useState(String(defaultCapital ?? cfg.default));
+  const start = useStartAiAccount(market);
   const my = useMy();
+  const myCapital = market === "us" ? my.data?.capital : undefined;
   const n = Number(value.replace(/,/g, ""));
-  const valid = Number.isFinite(n) && n >= 100;
+  const valid = Number.isFinite(n) && n >= cfg.min;
   return (
     <form
       onSubmit={(e) => {
@@ -344,7 +402,7 @@ function StartForm({ onDone, defaultCapital, replacing }: { onDone: () => void; 
         </p>
       )}
       <label className="block text-[13px] text-text-secondary">
-        시작 자금 ($)
+        시작 자금 ({cfg.unit})
         <input
           autoFocus
           inputMode="decimal"
@@ -354,7 +412,7 @@ function StartForm({ onDone, defaultCapital, replacing }: { onDone: () => void; 
         />
       </label>
       <div className="flex flex-wrap gap-2">
-        {[my.data?.capital, 5000, 10000, 50000]
+        {[myCapital, ...cfg.presets]
           .filter((v, i, all): v is number => v != null && all.indexOf(v) === i)
           .map((v) => (
             <button
@@ -363,7 +421,7 @@ function StartForm({ onDone, defaultCapital, replacing }: { onDone: () => void; 
               onClick={() => setValue(String(v))}
               className="pressable min-h-9 rounded-full bg-surface px-3 text-[13px] hover:bg-border"
             >
-              {v === my.data?.capital ? `내 총 투자금 ${usd(v)}` : usd(v)}
+              {v === myCapital ? `내 총 투자금 ${usd(v)}` : usd(v)}
             </button>
           ))}
       </div>

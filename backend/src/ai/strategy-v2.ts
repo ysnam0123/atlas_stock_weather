@@ -16,6 +16,7 @@ import {
   vcpActive,
   vcpWaitsForVolume,
 } from './strategy.js';
+import { type AiMarketRules, US_AI } from './markets.js';
 
 export const RULES_V2 = {
   riskPct: 0.01,
@@ -47,8 +48,6 @@ export const RULES_V2 = {
 } as const;
 
 const STRONG_SETUPS = new Set(['breakout_20d', 'bull_flag', 'vcp']);
-const usd = (n: number) => `$${n.toFixed(2)}`;
-const round2 = (n: number) => Math.round(n * 100) / 100;
 /** 체크리스트 설명에 실제 대소를 쓴다 (통과하지 못했는데 ">"로 보이지 않게) */
 const cmp = (a: number, b: number) => (a > b ? '>' : '<');
 
@@ -83,8 +82,12 @@ export function evaluateBuyV2(input: {
   /** 다음 실적 발표까지 남은 달력일. 모르면 null */
   daysToEarnings: number | null;
   vcp?: VcpInfo | null;
+  /** 시장별 호가·표기·비교 지수. 없으면 미국 */
+  prices?: AiMarketRules;
 }): BuyEvaluationV2 {
   const { bars, setups, rsi, condition, benchmark, daysToEarnings, vcp } = input;
+  const px = input.prices ?? US_AI;
+  const usd = px.fmt;
   const last = bars[bars.length - 1];
   const closes = bars.map((b) => b.close);
   const ma50 = sma(closes, 50);
@@ -123,7 +126,7 @@ export function evaluateBuyV2(input: {
       key: 'setup',
       label: '추세 추종 셋업',
       pass: strong.length > 0,
-      detail: setupDetail(setups, vcp),
+      detail: setupDetail(setups, vcp, px),
     },
     {
       key: 'trend',
@@ -148,12 +151,12 @@ export function evaluateBuyV2(input: {
     },
     {
       key: 'rs',
-      label: 'S&P 500보다 강함',
+      label: `${px.benchmarkLabel}보다 강함`,
       pass: myRet != null && spyRet != null && myRet > spyRet,
       detail:
         myRet == null || spyRet == null
           ? '6개월 이력 부족'
-          : `6개월 수익률 ${(myRet * 100).toFixed(1)}%, S&P 500 ${(spyRet * 100).toFixed(1)}%`,
+          : `6개월 수익률 ${(myRet * 100).toFixed(1)}%, ${px.benchmarkLabel} ${(spyRet * 100).toFixed(1)}%`,
     },
     {
       key: 'volume',
@@ -183,13 +186,13 @@ export function evaluateBuyV2(input: {
   const stockOk = checks.filter((c) => c.key !== 'market').every((c) => c.pass);
   const verdict: BuyEvaluationV2['verdict'] = !stockOk ? 'watch' : condition === 'clear' ? 'buy' : 'hold';
 
-  const trigger = triggerPrice(last, vcp);
+  const trigger = triggerPrice(last, vcp, px);
   let stopPrice: number | null = null;
   let exitPlanKo: string | null = null;
   if (a != null && a > 0) {
     // ATR 손절과 −8% 손절 중 가까운 쪽 (손실이 작은 쪽). −8%는 조건부 매수가 기준
-    stopPrice = round2(Math.max(last.close - a * RULES_V2.atrMult, trigger * (1 - RULES_V2.maxLossPct)));
-    exitPlanKo = exitPlanV2(trigger, stopPrice);
+    stopPrice = px.floor(Math.max(last.close - a * RULES_V2.atrMult, trigger * (1 - RULES_V2.maxLossPct)));
+    exitPlanKo = exitPlanV2(trigger, stopPrice, px);
   }
 
   const failed = checks.filter((c) => !c.pass && c.key !== 'market').map((c) => c.label);
@@ -203,7 +206,8 @@ export function evaluateBuyV2(input: {
   return { verdict, checks, closePrice: last.close, triggerPrice: trigger, stopPrice, targetPrice: null, reasonKo, exitPlanKo };
 }
 
-export function exitPlanV2(entry: number, stop: number): string {
+export function exitPlanV2(entry: number, stop: number, px: AiMarketRules = US_AI): string {
+  const usd = px.fmt;
   const risk = entry - stop;
   return [
     `손절: ${usd(stop)} (−${(((entry - stop) / entry) * 100).toFixed(1)}%)에 닿으면 그 가격에 정리 (최대 −8%)`,

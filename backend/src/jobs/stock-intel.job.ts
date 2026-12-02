@@ -65,7 +65,7 @@ export class StockIntelJob {
     const [h, w, a] = await Promise.all([
       this.prisma.holding.findMany({ where: US_ONLY, select: { symbol: true } }),
       this.prisma.watchItem.findMany({ where: US_ONLY, select: { symbol: true } }),
-      this.prisma.aiPosition.findMany({ where: { status: 'open' }, select: { symbol: true } }),
+      this.prisma.aiPosition.findMany({ where: { status: 'open', account: { market: 'us' } }, select: { symbol: true } }),
     ]);
     const symbols = [...new Set([...h, ...w, ...a].map((x) => x.symbol))];
     const info = await this.prisma.symbol.findMany({ where: { symbol: { in: symbols } }, select: { symbol: true, nameEn: true, type: true } });

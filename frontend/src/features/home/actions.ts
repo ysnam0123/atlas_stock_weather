@@ -67,7 +67,15 @@ export function buildActions({
   }
 
   for (const s of aiSignals.filter((x) => x.verdict === "sell")) {
-    out.push({ key: `ai-sell-${s.symbol}`, tone: "alert", kicker: `${displayName(s)}, 내 종목`, text: "AI 규칙이 파는 자리라고 봐요", to: stock(s.symbol) });
+    // 오늘 처음 걸린 매도 조건만 급한 알림. 몇 주째 이어진 것은 지난 일이라 조용히 (백엔드가 note에 "n거래일째"를 남긴다)
+    const days = Number(/(\d+)거래일째/.exec(s.note ?? "")?.[1] ?? 1);
+    out.push({
+      key: `ai-sell-${s.symbol}`,
+      tone: days > 1 ? "info" : "alert",
+      kicker: `${displayName(s)}, 내 종목`,
+      text: days > 1 ? `AI 매도 조건 아래 ${days}거래일째예요` : "오늘 AI 매도 조건에 걸렸어요",
+      to: stock(s.symbol),
+    });
   }
 
   for (const e of earnings.filter((x) => x.tracked === "holding")) {

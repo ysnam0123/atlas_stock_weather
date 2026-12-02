@@ -1,5 +1,5 @@
 import type { Market, MyHolding, MySummary, StopMethod } from "@atlas/contracts";
-import { money } from "@/shared/lib/format";
+import { marketName, money } from "@/shared/lib/format";
 
 // 금액·등락·이름 표시는 shared/lib/format. 여기는 내 종목(손절가·합계)에만 쓰는 것
 
@@ -37,5 +37,5 @@ export const STOP_TONE_CLASS: Record<StopTone, string> = {
 export function summaryLine(s: MySummary, market: Market, count: number) {
   // 손절가가 하나도 없으면 위험을 계산할 수 없다. 0으로 보이면 안전해 보인다
   const risk = s.noStopCount === count ? "모름" : money(s.openRisk, market);
-  return `${market === "kr" ? "한국" : "미국"} 평가 ${money(s.marketValue, market)}, 열린 위험 ${risk}`;
+  return `${marketName(market)} 평가 ${money(s.marketValue, market)}, 열린 위험 ${risk}`;
 }

@@ -6,6 +6,7 @@ import { Panel } from "@/shared/ui/panel";
 import { Segmented } from "@/shared/ui/segmented";
 import { SectionTitle } from "@/shared/ui/section-title";
 import { ClearConditions } from "./clear-conditions";
+import { KrMarket } from "./kr-market";
 import { ScoreLine } from "./score-line";
 import { SectorHeatmap } from "./sector-heatmap";
 import { SectorBoard } from "./sector-board";
@@ -15,7 +16,7 @@ import { WhyPanel } from "./why-panel";
 
 /**
  * 시장 (2026-12-01 홈에서 분리): 날씨·흐름(상승추세 비율, 섹터 순위 흐름) | 왜 이런 날씨인가·다시 맑아지려면 → 섹터(국면 네 칸, 전체 순위).
- * 예전 섹터 지도(/sectors)를 여기 합쳤다.
+ * 예전 섹터 지도(/sectors)를 여기 합쳤다. 한국은 미국 아래에 날씨·흐름·근거만 (KRX 전 종목, 2026-12-02).
  * 홈은 요약만 두고, 여기서 판정의 근거를 본다. 홈의 "섹터 순위와 흐름", "왜 …일까" 링크가 #sectors, #why로 온다.
  */
 export function MarketScreen() {
@@ -40,15 +41,6 @@ export function MarketScreen() {
         <h1 className="text-[24px] font-semibold tracking-[-0.02em]">시장</h1>
         <Segmented label="볼 시장" options={MARKET_VIEW_OPTIONS} value={view} onChange={setView} className="w-full sm:w-80" />
       </div>
-
-      {inView("kr", view) && (
-        <Panel aria-label="한국 시장">
-          <h2 className="text-[19px] font-semibold">한국 시장</h2>
-          <p className="mt-2 text-[15px] leading-normal text-text-secondary">
-            KRX 일별 시세 승인을 기다려요. 승인되면 코스피·코스닥 전 종목으로 날씨, 상승추세 비율, 업종 순위를 계산해요.
-          </p>
-        </Panel>
-      )}
 
       {inView("us", view) && (
         <>
@@ -86,6 +78,8 @@ export function MarketScreen() {
           </section>
         </>
       )}
+
+      {inView("kr", view) && <KrMarket />}
     </div>
   );
 }
