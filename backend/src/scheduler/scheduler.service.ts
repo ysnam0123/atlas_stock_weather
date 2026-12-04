@@ -13,6 +13,7 @@ import { STOCK_INTEL, StockIntelJob } from '../jobs/stock-intel.job.js';
 import { SYMBOLS_KR, SymbolsKrJob } from '../jobs/symbols-kr.job.js';
 import { SYMBOLS_WEEKLY, SymbolsWeeklyJob } from '../jobs/symbols-weekly.job.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { MARKET_STORY, MARKET_STORY_KR, MarketStoryJob } from '../story/market-story.job.js';
 import { latestDueSlot, type Slot } from './slots.js';
 import { isUsTradingDay, usSessionBefore } from './us-market-calendar.js';
 
@@ -73,6 +74,7 @@ export class SchedulerService implements OnApplicationBootstrap {
     private readonly stockIntelKr: StockIntelKrJob,
     private readonly krxDaily: KrxDailyJob,
     private readonly marketDailyKr: MarketDailyKrJob,
+    private readonly marketStory: MarketStoryJob,
   ) {}
 
   async onApplicationBootstrap() {
@@ -101,6 +103,8 @@ export class SchedulerService implements OnApplicationBootstrap {
       await this.ensure(MARKET_DAILY_KR, KRX_DAILY_SLOT, () => this.marketDailyKr.run());
       // 한국 AI 모의 계좌: 한국 날씨·KRX 일봉 다음. 스캔에 1분쯤 걸린다
       await this.ensure(AI_DAILY_KR, KRX_DAILY_SLOT, () => this.aiDaily.run('kr'));
+      // 어제 한국 시장에서 있었던 일: KRX 일봉 다음 (업종 등락 + Claude가 이유 검색)
+      await this.ensure(MARKET_STORY_KR, KRX_DAILY_SLOT, () => this.marketStory.run('kr'));
       await this.ensure(PRICES_DAILY_KR, PRICES_DAILY_KR_SLOT, () => this.prices.runDaily('kr'));
       // 실적 일정: FMP 요청 1회
       await this.ensure(EARNINGS_CALENDAR, MARKET_DAILY_SLOT, () => this.earnings.run());
@@ -108,6 +112,8 @@ export class SchedulerService implements OnApplicationBootstrap {
       await this.ensure(AI_DAILY, MARKET_DAILY_SLOT, () => this.aiDaily.run());
       // Claude 해설: 판정과 AI 신호가 다 나온 뒤. 같은 장 날짜는 다시 만들지 않는다
       await this.ensure(COMMENTARY_DAILY, MARKET_DAILY_SLOT, () => this.commentary.run());
+      // 어젯밤 미국 시장에서 있었던 일: 일봉(SPY) 다음. 장 날짜마다 한 번
+      await this.ensure(MARKET_STORY, MARKET_DAILY_SLOT, () => this.marketStory.run('us'));
       // 내 종목 소식: 뉴스·공시, 분기 실적, 의원 거래 신고
       await this.ensure(STOCK_INTEL, MARKET_DAILY_SLOT, () => this.stockIntel.run());
       await this.ensure(STOCK_INTEL_KR, STOCK_INTEL_KR_SLOT, () => this.stockIntelKr.run());

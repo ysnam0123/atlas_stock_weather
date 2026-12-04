@@ -167,16 +167,20 @@ export class ClaudeService {
   }
 
   /** 금지 표현이 나오면 한 번 다시 쓰게 한다. 그래도 나오면 에러 */
-  async structuredChecked<T>(input: ClaudeInput): Promise<ClaudeResult<T>> {
+  /**
+   * checked: 금지 표현을 볼 부분. 기본은 출력 전체. 기사 제목처럼 원문을 옮기는 칸은 빼고 넘긴다
+   * (원문 제목의 "전망"은 우리가 쓴 말이 아니다)
+   */
+  async structuredChecked<T>(input: ClaudeInput, checked: (data: T) => unknown = (d) => d): Promise<ClaudeResult<T>> {
     const first = await this.structured<T>(input);
-    const bad = findForbidden(first.data);
+    const bad = findForbidden(checked(first.data));
     if (!bad.length) return first;
     this.logger.warn(`금지 표현 ${bad.join(', ')} → 다시 쓰기`);
     const second = await this.structured<T>({
       ...input,
       prompt: `${input.prompt}\n\n주의: 앞선 답에 쓰면 안 되는 표현(${bad.join(', ')})이 있었어요. 이 표현 없이 다시 써 주세요.`,
     });
-    const bad2 = findForbidden(second.data);
+    const bad2 = findForbidden(checked(second.data));
     if (bad2.length) throw new Error(`금지 표현이 계속 나옴: ${bad2.join(', ')}`);
     return {
       ...second,

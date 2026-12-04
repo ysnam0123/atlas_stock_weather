@@ -134,3 +134,12 @@ AI 규칙은 아래 스킬 기준을 그대로 쓴다 (`docs/ai-duel.md`).
 | position-sizer | 기준만 옮김 (`strategy.ts` `CHALLENGER`) | 위험 1%, 종목당 10%, 열린 위험 8% |
 
 trader-scanner·trader-kr-scanner 일봉 셋업 스캔은 AI 계좌에서 더 쓰지 않는다 (레지스트리에는 남겨 둠).
+
+## 시장에서 있었던 일 (2026-12-04)
+
+| 출처 | 실행 | 하는 일 |
+| --- | --- | --- |
+| 나스닥 스크리너 `api.nasdaq.com/api/screener/stocks` | `market_story`에서 직접 요청 (키 불필요, 한 번에 전 종목) | 미국 종목의 sector·industry·시가총액·하루 등락. 업종은 `symbols.sector`·`industry`에도 저장 |
+| `kr-sectors` | `scripts/skills/kr_sectors.py` (python3, DART_API_KEY) | day-trader-skill-kr `krcommon.financials`의 회사 고유번호·기업개황으로 한국 종목 업종 코드(KSIC). 캐시(`trader-kr/cache/dart`)를 같이 써서 처음만 몇 분, 그 뒤로는 새 종목만 |
+
+한국 업종 이름은 KSIC 중분류(코드 앞 2자리)를 줄인 표다 (`backend/src/story/kr-sectors.ts`). 삼성전자(264 통신장비)와 SK하이닉스(2612 반도체)가 같은 "반도체·전자부품"으로 묶인다.

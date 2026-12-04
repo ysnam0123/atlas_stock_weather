@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { KRX_DAILY_SLOT, MARKET_DAILY_SLOT } from '../scheduler/scheduler.service.js';
 import { nextSlot } from '../scheduler/slots.js';
 import { lastNightHoliday, US_EARLY_CLOSES } from '../scheduler/us-market-calendar.js';
+import { storyView } from '../story/story-view.js';
 
 /** 흐름 차트: 최근 1년(거래일 기준) */
 const HISTORY_DAYS = 260;
@@ -28,7 +29,7 @@ export class HomeService {
    */
   async get(market: Market) {
     const kr = market === 'kr';
-    const [weather, history, sectors, sectorHistory, run, earnings, intel] = await Promise.all([
+    const [weather, history, sectors, sectorHistory, run, earnings, intel, story] = await Promise.all([
       this.weather(market),
       this.history(market),
       this.sectors(market),
@@ -40,8 +41,9 @@ export class HomeService {
       }),
       kr ? [] : this.earnings(),
       kr ? { news: [], congressFlows: [] } : this.intel(),
+      this.prisma.marketStory.findFirst({ where: { market }, orderBy: { tradeDate: 'desc' } }).then((r) => (r ? storyView(r) : null)),
     ]);
-    if (kr) return { market, weather, history, sectors, sectorHistory, run, earnings, intel, sessionNote: null, nextRunAt: nextSlot(KRX_DAILY_SLOT) };
+    if (kr) return { market, weather, history, sectors, sectorHistory, run, earnings, intel, story, sessionNote: null, nextRunAt: nextSlot(KRX_DAILY_SLOT) };
     const holiday = lastNightHoliday();
     const sessionNote = holiday
       ? { kind: 'holiday' as const, ...holiday }
@@ -57,6 +59,7 @@ export class HomeService {
       run,
       earnings,
       intel,
+      story,
       sessionNote,
       nextRunAt: nextSlot(MARKET_DAILY_SLOT),
     };

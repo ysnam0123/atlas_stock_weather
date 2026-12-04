@@ -136,6 +136,10 @@ model Symbol {
   nameKo    String? // 한투 마스터에 한글명이 있을 때만
   type      SymbolType
   aliases   String[] // 사용자 별칭 (예: 엔비, 테슬)
+  /// 미국: 나스닥 스크리너 sector, 한국: DART 업종 코드(KSIC) 앞 2자리. 업종 등락 묶음용 (market_story)
+  sector    String?
+  /// 미국: 나스닥 스크리너 industry, 한국: DART 업종 코드(KSIC) 전체
+  industry  String?
   updatedAt DateTime   @updatedAt @db.Timestamptz
 
   holding   Holding?
@@ -369,6 +373,25 @@ model CalendarEvent {
 }
 
 // Claude 시장 해설 (Phase 4). 장 날짜마다 한 번. Claude는 계산된 값을 말로 옮기기만 한다 (절대 규칙 2·3·7)
+/// 어제 시장에서 있었던 일 (market_story). 업종 등락 숫자는 스크립트, 이유와 출처만 Claude(WebSearch)
+model MarketStory {
+  id           String   @id @default(uuid())
+  market       Market
+  tradeDate    DateTime @db.Date
+  /// 스크립트가 낸 숫자: 지수, 오른·내린 업종, 업종마다 큰 종목 (story/market-moves.ts)
+  moves        Json
+  /// Claude: 한 줄 요약과 업종마다 무슨 일·왜·출처. 실패하면 null (숫자만 보여준다)
+  story        Json?
+  model        String?
+  inputTokens  Int?
+  outputTokens Int?
+  costUsd      Float?
+  createdAt    DateTime @default(now()) @db.Timestamptz
+
+  @@unique([market, tradeDate])
+  @@map("market_stories")
+}
+
 model Commentary {
   id           String   @id @default(uuid())
   market       Market   @default(us)

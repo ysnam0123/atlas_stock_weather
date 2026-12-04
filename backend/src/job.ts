@@ -15,6 +15,7 @@ import { STOCK_INTEL, StockIntelJob } from './jobs/stock-intel.job.js';
 import { SYMBOLS_KR, SymbolsKrJob } from './jobs/symbols-kr.job.js';
 import { SYMBOLS_WEEKLY, SymbolsWeeklyJob } from './jobs/symbols-weekly.job.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { MARKET_STORY, MARKET_STORY_KR, MarketStoryJob } from './story/market-story.job.js';
 
 // 작업 하나를 지금 바로 실행하고 끝낸다: pnpm --filter backend job market_daily
 @Module({ imports: [PrismaModule, JobsModule] })
@@ -36,6 +37,8 @@ const jobs: Record<string, () => Promise<unknown>> = {
   [AI_DAILY_KR]: () => app.get(AiDailyJob).run('kr'),
   [EARNINGS_CALENDAR]: () => app.get(EarningsCalendarJob).run(),
   [COMMENTARY_DAILY]: () => app.get(CommentaryJob).run(),
+  [MARKET_STORY]: () => app.get(MarketStoryJob).run('us'),
+  [MARKET_STORY_KR]: () => app.get(MarketStoryJob).run('kr'),
   [STOCK_INTEL]: () => app.get(StockIntelJob).run(),
   [STOCK_INTEL_KR]: () => app.get(StockIntelKrJob).run(),
 };

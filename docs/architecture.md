@@ -68,6 +68,7 @@ TZ=Asia/Seoul
 | `earnings_calendar` | 화~토 13:30, 18:00(보충) | 실적 발표 일정: 전체 일정 1회 + 내 보유·관심·AI 보유 종목별 조회 → `calendar_events`. FMP 무료 플랜 한계는 `docs/skills.md` (구현됨, 2026-11-23) |
 | `stock_intel` | 화~토 13:30, 18:00(보충) | 내 보유·관심·AI 보유 종목 소식: trader-news(야후 헤드라인 + SEC 8-K, 제목에 종목이 나오는 것만) → `news_items`, trader-analyst(SEC 분기 실적) → `earnings_facts`, trader-pelosi(하원 의원 거래 신고 PDF, 최근 45일, 한 번에 40개) → `congress_docs`·`congress_trades`, 하원 의원 정당·지역구·상임위원회(unitedstates/congress-legislators 공개 JSON, 주 1회) → `congress_members`, 새 제목 Claude 번역·중요도 (구현됨, 2026-11-23) |
 | `commentary_daily` | 화~토 13:30, 18:00(보충), AI 다음 | Claude 해설 (`claude -p`, JSON 스키마 강제, 도구 끔, 금지 표현 검사): 시장 해설 3줄 + 왜 이런 날씨인가 3줄 → `commentaries`, AI 신호 한 줄 해설 → `ai_signals.commentKo`. 장 날짜마다 한 번. 하루 약 1만5천 토큰 (구현됨, 2026-11-23) |
+| `market_story` / `market_story_kr` | 미국: 화~토 13:30·18:00(일봉 다음), 한국: 화~토 08:40·12:00(KRX 다음) | 어제 시장에서 있었던 일. 업종별 시가총액 가중 등락(스크립트, `story/market-moves.ts`): 미국은 나스닥 스크리너(키 불필요) 전 종목 industry, 한국은 `kr_daily` + DART 업종 코드(KSIC 앞 2자리, `kr-sectors` 스킬). 크게 움직인 업종의 무슨 일·왜·출처는 Claude(WebSearch, JSON 스키마 강제) → `market_stories`. 장 날짜마다 한 번, Claude가 실패해도 숫자는 남는다 (구현됨, 2026-12-04) |
 | `ai_daily` | 화~토 13:30, 18:00(보충), 시장 날씨·일봉 다음 | AI 모의 계좌: 체결 → 청산 → 계좌 가치 → 후보 고르기(us-closes·kr_daily 종가 → vcp-screener·momentum-burst)·판단 → 내 종목 매도 신호 → 내 계좌 가치. 규칙은 `docs/ai-duel.md` (구현됨, 2026-11-23) |
 | `krx_daily` | 화~토 08:40, 12:00(보충) | KRX 유가증권·코스닥 일별매매정보 전 종목 → `kr_daily` (원래 가격), 받아 본 날 → `krx_days`(휴장일 포함). 처음엔 2년(약 1,000번 호출), 그 뒤 하루 2번. 끝나면 한국 보유·관심 종목 수정 일봉 → `price_bars` (구현됨, 2026-12-02) |
 | `market_daily_kr` | `krx_daily` 다음 | `kr_daily`로 한국 상승추세 비율·오른·내린 종목 수·날씨 계산 → `market_snapshots(market=kr)`. 계산되는 날 전부(약 300일)를 매번 다시 쓴다 (구현됨, 2026-12-02) |
@@ -104,6 +105,7 @@ Claude CLI 플래그(`-p`, `--output-format json`, `--json-schema`, `--allowedTo
 | 시장 | `market_snapshots` | 장 날짜별 날씨·권장 비중·점수·상승추세 비율·고점 위험·큰 흐름·바닥 확인 | `market_daily`, `backfill_uptrend` |
 | | `sector_snapshots` | 장 날짜 × 11개 섹터 순위·상승추세 비율 | 같음 |
 | | `commentaries` | 장 날짜별 Claude 시장 해설 | `commentary_daily` |
+| | `market_stories` | 시장 × 장 날짜: 업종 등락 숫자(`moves` jsonb)와 Claude 이야기(`story` jsonb: 요약, 업종마다 무슨 일·왜·출처) | `market_story`, `market_story_kr` |
 | | `calendar_events` | 실적 발표 일정 | `earnings_calendar` |
 | | `price_bars` | 종목 × 날짜 일봉 (2년). 한국 주식은 KRX 수정 일봉 | `prices_daily`, `prices_daily_kr`, `ai_daily`, 종목 상세 |
 | | `kr_daily`, `krx_days` | KRX 일별매매정보 원본(전 종목 × 날짜, 수정 전 가격)과 받아 본 날 | `krx_daily`, `market_daily_kr` |

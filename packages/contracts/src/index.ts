@@ -91,7 +91,36 @@ export interface HomeResponse {
   intel: { news: HomeIntelNews[]; congressFlows: HomeCongressFlow[] };
   /** 어젯밤 미국장이 휴장이었거나, 화면의 장이 조기 폐장(오후 1시)이었으면. date는 뉴욕 날짜 */
   sessionNote: { kind: 'holiday' | 'early'; date: string; name: string } | null;
+  /** 어제 시장에서 있었던 일 (market_story). 아직 없으면 null */
+  story: MarketStory | null;
   nextRunAt: string | null;
+}
+
+/** 어제 시장에서 있었던 일: 업종 등락(스크립트)과 그 이유(Claude가 검색, 출처 포함) */
+export interface MarketStory {
+  /** 장 날짜 (미국은 뉴욕 날짜) */
+  tradeDate: string;
+  /** 비교 지수 하루 등락 % */
+  index: { name: string; changePct: number } | null;
+  advancers: number;
+  decliners: number;
+  /** Claude 한 줄 요약. 실패했으면 null */
+  summary: string | null;
+  /** Claude가 고른 업종 순서. Claude가 실패했으면 가장 크게 오른·내린 업종 숫자만 (headline·why null) */
+  sectors: StorySector[];
+}
+
+export interface StorySector {
+  id: string;
+  /** Claude가 붙인 짧은 한국어 이름, 없으면 스크립트 이름 */
+  name: string;
+  /** 시가총액 가중 등락 % */
+  changePct: number;
+  /** 시가총액 큰 순 대표 종목 */
+  leaders: { symbol: string; name: string; changePct: number }[];
+  headline: string | null;
+  why: string | null;
+  sources: { title: string; url: string }[];
 }
 
 // ── Phase 6: 종목 상세 ──────────────────────────────

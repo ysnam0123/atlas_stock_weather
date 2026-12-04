@@ -53,6 +53,8 @@ pnpm --filter backend job ai_daily_kr        # 한국 AI 모의 계좌 (trader-k
 pnpm --filter backend job prices_daily_kr    # 한국 보유·관심 일봉 (KRX 수정 일봉 + KRX 자료 오기 전 그날 봉만 야후)
 pnpm --filter backend job ai_daily           # AI 모의 계좌 하루 처리 (스캔에 몇 분)
 pnpm --filter backend job commentary_daily   # Claude 해설 (장 날짜마다 한 번, 이미 있으면 건너뜀)
+pnpm --filter backend job market_story       # 어젯밤 미국 시장에서 있었던 일 (업종 등락 + Claude가 이유 검색)
+pnpm --filter backend job market_story_kr    # 한국 시장에서 있었던 일 (DART_API_KEY, 처음엔 업종 코드 받느라 몇 분)
 pnpm --filter backend job earnings_calendar  # 실적 발표 일정 (FMP)
 pnpm --filter backend job stock_intel        # 내 종목 뉴스·공시·분기 실적·의원 거래 (SEC_USER_AGENT 필요)
 pnpm --filter backend job stock_intel_kr     # 한국 종목 DART 공시·분기 실적·임원·주요주주 보고 (DART_API_KEY 필요)

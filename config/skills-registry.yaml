@@ -122,6 +122,14 @@ skills:
     output: vcp_screener_*.json
     timeoutSec: 300
 
+  # 한국 종목 업종 코드 (DART 기업개황 KSIC, market_story_kr). trader-kr/cache/dart 캐시를 같이 써서 처음만 몇 분. DART_API_KEY 필요
+  kr-sectors:
+    runtime: python3
+    script: scripts/skills/kr_sectors.py
+    args: [--symbols, '{outputDir}/symbols.txt', --out, '{outputDir}/sectors.json']
+    output: sectors.json
+    timeoutSec: 1200
+
   # Phase 3 종목 소식. 표준 라이브러리 + 야후·SEC. SEC_USER_AGENT 필요 (.env). 티커는 실행할 때 붙인다
   trader-news:
     runtime: python3
