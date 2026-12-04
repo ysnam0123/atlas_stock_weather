@@ -3,7 +3,7 @@ import type { AiAccount } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AI_DAILY, AI_DAILY_KR, AiDailyJob } from './ai-daily.job.js';
 import { type AiMarket, aiMarket } from './markets.js';
-import { EXIT_LABEL, SETUP_LABEL } from './strategy.js';
+import { EXIT_LABEL, mySizeChallenger, SETUP_LABEL } from './strategy.js';
 import { mySize } from './strategy-v2.js';
 import { krTradedSymbols, US_ONLY } from '../common/markets.js';
 
@@ -12,7 +12,8 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 const SIGNAL_DAYS = 5;
 /** 나란히 돌리는 규칙 버전 */
 export const RULE_VERSIONS = ['v1', 'v2'] as const;
-const VERSION_LABEL: Record<string, string> = { v1: 'AI v1 추세 추종', v2: 'AI v2 원칙 강화' };
+/** 2026-12-04 개편: v1 도전형(모멘텀 버스트, 날씨 무관), v2 원칙형(미너비니 + 오닐) */
+const VERSION_LABEL: Record<string, string> = { v1: 'AI 도전형', v2: 'AI 원칙형' };
 
 /** 고점 대비 가장 크게 빠진 비율 (%) */
 function maxDrawdown(values: number[]): number | null {
@@ -129,8 +130,13 @@ export class AiService {
       };
     }
 
-    // 벤치마크와 수익률 곡선 (대결 시작 = 0%)
-    const spy = await this.prisma.priceBar.findMany({ where: { symbol: px.benchmark, date: { gte: startDate } }, orderBy: { date: 'asc' } });
+    // 벤치마크와 수익률 곡선 (대결 시작 = 0%). 계좌가 처리한 날까지만 잰다:
+    // 한국 비교 지수는 야후라 KRX 자료(다음 날 아침)보다 하루 앞서 들어와, 그대로 두면 AI보다 하루 더 잰 값과 비교하게 된다
+    const processedTo = accounts.map((a) => a.lastProcessedDate).reduce<Date | null>((a, b) => (!a || (b && b > a) ? b : a), null);
+    const spy = await this.prisma.priceBar.findMany({
+      where: { symbol: px.benchmark, date: { gte: startDate, ...(processedTo ? { lte: processedTo } : {}) } },
+      orderBy: { date: 'asc' },
+    });
     const spyBase = spy[0]?.close;
     const benchmarkPct = spyBase && spy.length ? (spy.at(-1)!.close / spyBase - 1) * 100 : null;
     const meBase = myEquity[0]?.equity;
@@ -215,23 +221,26 @@ export class AiService {
           targetPrice: p.targetPrice,
           breakeven: p.breakeven,
           lastClose: last,
-          pnl: last != null ? (last - p.entryPrice) * p.shares : null,
+          // 일부 익절로 이미 실현한 손익을 더한다
+          pnl: last != null ? (last - p.entryPrice) * p.shares + p.partialPnl : null,
           pnlPct: last != null ? (last / p.entryPrice - 1) * 100 : null,
           pendingExit: p.pendingExit,
+          initialShares: p.initialShares ?? p.shares,
         };
       }),
       closed: closed.slice(0, 30).map((p) => ({
         id: p.id,
         symbol: p.symbol,
         ...name(p.symbol),
-        shares: p.shares,
+        shares: p.initialShares ?? p.shares,
         entryDate: day(p.entryDate),
         entryPrice: p.entryPrice,
         exitDate: p.exitDate ? day(p.exitDate) : null,
         exitPrice: p.exitPrice,
         exitReason: p.exitReason,
         pnl: p.pnl,
-        pnlPct: p.exitPrice != null ? (p.exitPrice / p.entryPrice - 1) * 100 : null,
+        // 일부 익절이 있으면 판 가격이 여러 개라, 손익 ÷ 산 돈으로 잰다
+        pnlPct: p.pnl != null ? (p.pnl / (p.entryPrice * (p.initialShares ?? p.shares))) * 100 : null,
       })),
       signals: signals.map((s) => ({
         id: s.id,
@@ -246,7 +255,14 @@ export class AiService {
         checks: s.checks,
         closePrice: s.closePrice,
         triggerPrice: s.triggerPrice,
-        mySize: s.side === 'buy' && (s.verdict === 'buy' || s.verdict === 'hold') ? mySize(capital, s.triggerPrice, s.stopPrice) : null,
+        limitPrice: s.limitPrice,
+        score: s.score,
+        mySize:
+          s.side === 'buy' && (s.verdict === 'buy' || s.verdict === 'hold')
+            ? account.ruleVersion === 'v2'
+              ? mySize(capital, s.limitPrice ?? s.triggerPrice, s.stopPrice, s.score)
+              : mySizeChallenger(capital, s.triggerPrice, s.stopPrice)
+            : null,
         stopPrice: s.stopPrice,
         targetPrice: s.targetPrice,
         shares: s.shares,

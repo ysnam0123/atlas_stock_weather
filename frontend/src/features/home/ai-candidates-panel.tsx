@@ -3,7 +3,7 @@
 import type { AiDuelResponse, MarketCondition } from "@atlas/contracts";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { buyCandidates } from "@/features/ai/signals";
+import { buyCandidates, VERSION_NAME } from "@/features/ai/signals";
 import { CONDITION } from "@/features/market/format";
 import { displayName, marketName, money } from "@/shared/lib/format";
 import { priceView, useQuotes } from "@/shared/hooks/use-quotes";
@@ -53,18 +53,19 @@ export function AiCandidatesPanel({
         <ul className="mt-1">
           {shown.map(({ signal: s, versions }) => {
             const view = priceView(quotes.get(s.symbol), { market, lastClose: s.lastClose ?? s.closePrice, changePct: null });
-            const trigger = s.triggerPrice != null ? money(s.triggerPrice, market) : null;
+            // 원칙형만 조건부 매수가가 있다. 도전형은 다음 날 시가에 산다
+            const trigger = s.limitPrice != null && s.triggerPrice != null ? money(s.triggerPrice, market) : null;
             return (
               <li key={s.symbol} className="border-t border-border py-4 first:border-t-0">
                 <div className="flex justify-between gap-3">
-                  <StockTitle symbol={s.symbol} name={displayName(s)} meta={`${s.symbol}, ${versions.join("·")} 규칙`} />
+                  <StockTitle symbol={s.symbol} name={displayName(s)} meta={`${s.symbol}, ${versions.map((v) => VERSION_NAME[v]).join("·")}`} />
                   <PriceBlock view={view} />
                 </div>
                 <p className="mt-1 text-[13px] leading-snug text-text-secondary">
                   {s.verdict === "buy"
                     ? trigger
-                      ? `${trigger}를 넘으면 사요. 다음 3거래일 동안 기다려요.`
-                      : "조건을 모두 통과했어요."
+                      ? `${trigger}를 넘으면 사요. ${money(s.limitPrice!, market)}보다 비싸면 안 사고, 다음 거래일 하루만 봐요.`
+                      : "다음 거래일 시가에 사요."
                     : `${trigger ? `${trigger}를 넘으면 사는 자리예요. ` : ""}지금은 시장이 ${weather ?? "맑지 않아"}서 기다려요.`}
                 </p>
                 <PriceRuler
@@ -72,7 +73,7 @@ export function AiCandidatesPanel({
                   market={market}
                   marks={[
                     ...(s.stopPrice != null ? [{ kind: "stop" as const, value: s.stopPrice }] : []),
-                    ...(s.triggerPrice != null ? [{ kind: "trigger" as const, value: s.triggerPrice }] : []),
+                    ...(trigger && s.triggerPrice != null ? [{ kind: "trigger" as const, value: s.triggerPrice }] : []),
                     ...(s.targetPrice != null ? [{ kind: "target" as const, value: s.targetPrice }] : []),
                   ]}
                 />

@@ -1,4 +1,4 @@
-// AI 모의 계좌의 시장별 차이: 가격 표기, 호가 맞춤, 거래 비용, 비교 지수. 규칙(strategy.ts, strategy-v2.ts) 자체는 같다.
+// AI 모의 계좌의 시장별 차이: 가격 표기, 호가 맞춤, 거래 비용, 비교 지수. 규칙(strategy.ts 도전형, strategy-v2.ts 원칙형) 자체는 같다.
 // 한국은 Phase 9 B3 (docs/ai-duel.md 한국 계좌).
 import { floorToTick, krTick } from '../holdings/kr-tick.js';
 
@@ -14,6 +14,8 @@ export interface AiMarketRules {
   floor: (p: number) => number;
   /** 목표가처럼 가까운 호가로 맞추는 값 */
   round: (p: number) => number;
+  /** 조건부 매수가처럼 올려서 맞추는 값 (미국은 breakout-trade-planner처럼 센트 반올림) */
+  ceil: (p: number) => number;
   /** 상대 강도·성적 비교 지수 (price_bars 종목) */
   benchmark: string;
   benchmarkLabel: string;
@@ -32,6 +34,7 @@ export const US_AI: AiMarketRules = {
   above: (p) => round2(p + 0.01),
   floor: round2,
   round: round2,
+  ceil: round2,
   benchmark: 'SPY',
   benchmarkLabel: 'S&P 500',
   // 미국 계좌는 처음부터 비용 없이 쟀다. 바꾸면 v1·v2 기존 성적과 비교가 어긋난다
@@ -55,6 +58,10 @@ export const KR_AI: AiMarketRules = {
   round: (p) => {
     const t = krTick(p);
     return Math.round(p / t) * t;
+  },
+  ceil: (p) => {
+    const base = floorToTick(p);
+    return base >= p ? base : base + krTick(base);
   },
   // 코스피 지수는 KRX 지수 서비스 이용신청이 따로 필요해서, 코스피 200을 따라가는 KODEX 200으로 잰다
   benchmark: '069500',

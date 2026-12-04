@@ -22,8 +22,10 @@ const pctFrom = (a: number, b: number) => `${b >= a ? "+" : "−"}${Math.abs((b 
 export function SignalCard({ s, market }: { s: AiSignal; market: Market }) {
   const usd = (n: number) => money(n, market);
   const badge = BADGE[`${s.verdict}:${s.status}`] ?? { text: s.status, className: "bg-surface text-text-secondary" };
-  // 손절·목표 비율은 실제로 살 가격(조건부 매수가) 기준
+  // 손절·목표 비율은 실제로 살 가격 기준. 원칙형은 조건부 매수가, 도전형은 신호 종가(다음 날 시가에 산다)
   const entry = s.triggerPrice ?? s.closePrice;
+  // 원칙형만 가격 범위가 있다 (피벗 +0.1% ~ +2%, 다음 거래일 하루)
+  const conditional = s.limitPrice != null && s.triggerPrice != null;
   return (
     <details className="group border-b border-border last:border-b-0">
       <summary className="flex cursor-pointer list-none items-start gap-3 rounded-2xl px-2 py-3 hover:bg-surface [&::-webkit-details-marker]:hidden">
@@ -33,7 +35,10 @@ export function SignalCard({ s, market }: { s: AiSignal; market: Market }) {
             <span className="truncate text-[14px] text-text-secondary">{displayName(s)}</span>
             <span className={`rounded-full px-2 py-0.5 text-[12px] font-medium ${badge.className}`}>{badge.text}</span>
           </span>
-          <span className="mt-1 block text-[13px] text-text-muted">{s.setupLabels.join(", ")}</span>
+          <span className="mt-1 block text-[13px] text-text-muted">
+            {s.setupLabels.join(", ")}
+            {s.score != null && `, 스킬 점수 ${Math.round(s.score)}`}
+          </span>
           <span className="mt-1 block text-[14px] leading-[1.5] text-text-secondary">{s.reasonKo}</span>
           {s.commentKo && (
             <span className="mt-1.5 block rounded-lg bg-surface px-2.5 py-1.5 text-[13px] leading-[1.5] text-text">
@@ -80,13 +85,16 @@ export function SignalCard({ s, market }: { s: AiSignal; market: Market }) {
               <div>
                 <dt className="text-[12px] text-text-muted">진입</dt>
                 <dd>
-                  {s.triggerPrice != null ? (
+                  {conditional ? (
                     <>
-                      {usd(s.triggerPrice)} 넘으면
-                      <span className="block text-[12px] text-text-muted">조건부 매수, 3거래일 안</span>
+                      {usd(s.triggerPrice!)} 넘으면
+                      <span className="block text-[12px] text-text-muted">{usd(s.limitPrice!)}보다 비싸면 안 삼, 다음 거래일 하루</span>
                     </>
                   ) : (
-                    "다음 거래일 시가"
+                    <>
+                      다음 거래일 시가
+                      <span className="block text-[12px] text-text-muted">시가가 손절가 아래면 안 삼</span>
+                    </>
                   )}
                 </dd>
               </div>
@@ -119,7 +127,7 @@ export function SignalCard({ s, market }: { s: AiSignal; market: Market }) {
             {s.mySize && (
               <p className="mt-2.5 rounded-lg bg-surface px-3 py-2 text-[13px] leading-[1.5] tabular-nums">
                 내 계좌라면 <span className="font-semibold">{s.mySize.shares}주</span> ({usd(s.mySize.amount)}). 손절되면{" "}
-                {usd(s.mySize.risk)}를 잃어요 (총 투자금의 1%).
+                {usd(s.mySize.risk)}를 잃어요.
               </p>
             )}
           </div>

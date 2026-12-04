@@ -68,7 +68,7 @@ TZ=Asia/Seoul
 | `earnings_calendar` | 화~토 13:30, 18:00(보충) | 실적 발표 일정: 전체 일정 1회 + 내 보유·관심·AI 보유 종목별 조회 → `calendar_events`. FMP 무료 플랜 한계는 `docs/skills.md` (구현됨, 2026-11-23) |
 | `stock_intel` | 화~토 13:30, 18:00(보충) | 내 보유·관심·AI 보유 종목 소식: trader-news(야후 헤드라인 + SEC 8-K, 제목에 종목이 나오는 것만) → `news_items`, trader-analyst(SEC 분기 실적) → `earnings_facts`, trader-pelosi(하원 의원 거래 신고 PDF, 최근 45일, 한 번에 40개) → `congress_docs`·`congress_trades`, 하원 의원 정당·지역구·상임위원회(unitedstates/congress-legislators 공개 JSON, 주 1회) → `congress_members`, 새 제목 Claude 번역·중요도 (구현됨, 2026-11-23) |
 | `commentary_daily` | 화~토 13:30, 18:00(보충), AI 다음 | Claude 해설 (`claude -p`, JSON 스키마 강제, 도구 끔, 금지 표현 검사): 시장 해설 3줄 + 왜 이런 날씨인가 3줄 → `commentaries`, AI 신호 한 줄 해설 → `ai_signals.commentKo`. 장 날짜마다 한 번. 하루 약 1만5천 토큰 (구현됨, 2026-11-23) |
-| `ai_daily` | 화~토 13:30, 18:00(보충), 시장 날씨·일봉 다음 | AI 모의 계좌: 체결 → 청산 → 계좌 가치 → trader-scanner 스캔·판단 → 내 종목 매도 신호 → 내 계좌 가치. 규칙은 `docs/ai-duel.md` (구현됨, 2026-11-23) |
+| `ai_daily` | 화~토 13:30, 18:00(보충), 시장 날씨·일봉 다음 | AI 모의 계좌: 체결 → 청산 → 계좌 가치 → 후보 고르기(us-closes·kr_daily 종가 → vcp-screener·momentum-burst)·판단 → 내 종목 매도 신호 → 내 계좌 가치. 규칙은 `docs/ai-duel.md` (구현됨, 2026-11-23) |
 | `krx_daily` | 화~토 08:40, 12:00(보충) | KRX 유가증권·코스닥 일별매매정보 전 종목 → `kr_daily` (원래 가격), 받아 본 날 → `krx_days`(휴장일 포함). 처음엔 2년(약 1,000번 호출), 그 뒤 하루 2번. 끝나면 한국 보유·관심 종목 수정 일봉 → `price_bars` (구현됨, 2026-12-02) |
 | `market_daily_kr` | `krx_daily` 다음 | `kr_daily`로 한국 상승추세 비율·오른·내린 종목 수·날씨 계산 → `market_snapshots(market=kr)`. 계산되는 날 전부(약 300일)를 매번 다시 쓴다 (구현됨, 2026-12-02) |
 | `ai_daily_kr` | `market_daily_kr` 다음 | 한국 AI 모의 계좌 v1·v2. trader-kr-scanner 스캔, 호가 단위, 수수료·거래세, 코스피 200 비교. 규칙은 `docs/ai-duel.md` (구현됨, 2026-12-02) |
@@ -117,8 +117,8 @@ Claude CLI 플래그(`-p`, `--output-format json`, `--json-schema`, `--allowedTo
 | | `my_equity` | 날짜별 내 계좌 가치 | `ai_daily` |
 | | `settings` | 키-값 (총 투자금 등) | 설정 |
 | AI 대결 | `ai_accounts` | 모의 계좌 (시장 us·kr, 규칙 버전 v1·v2, 시작 자금, 현금, 마지막 처리일) | `ai_daily`, `ai_daily_kr` |
-| | `ai_signals` | 계좌 × 날짜 × 종목 × 방향 신호, 체크리스트 jsonb, 조건부 매수가·손절가·목표가·수량, Claude 해설 | `ai_daily`, `commentary_daily` |
-| | `ai_positions` | 모의 포지션 (진입·청산·사유·손익, 본전 보호) | `ai_daily` |
+| | `ai_signals` | 계좌 × 날짜 × 종목 × 방향 신호, 체크리스트 jsonb, 조건부 매수가·최고 매수가(`limitPrice`)·손절가·목표가·수량·스킬 점수(`score`), Claude 해설 | `ai_daily`, `commentary_daily` |
+| | `ai_positions` | 모의 포지션 (진입·청산·사유·손익, 본전 보호, 처음 수량 `initialShares`·일부 매도 `partials` jsonb·그 손익 `partialPnl`) | `ai_daily` |
 | | `ai_equity` | 계좌 × 날짜 계좌 가치 | `ai_daily` |
 
 초안에 있던 `themes`, `candidates`, `decisions`, `outcomes`는 아직 없다. `jobs`는 따로 두지 않고 `stock_reports`(깊게 분석)가 작업 기록을 겸한다. 복기(Phase 8)에서 `outcomes`를 만든다.

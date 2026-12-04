@@ -14,21 +14,14 @@ import { PANEL } from "@/shared/ui/panel";
 import { Sheet } from "@/shared/ui/sheet";
 import { DuelChart } from "./duel-chart";
 import { SignalTabs } from "./signal-tabs";
+import { EXIT_KO, VERSION_DOT, VERSION_TEXT } from "./signals";
 import { useAiDuel, useRunAi, useStartAiAccount } from "./use-ai";
 
-const EXIT_KO: Record<string, string> = {
-  stop: "손절가",
-  target: "목표가",
-  ma50: "50일선 이탈",
-  time: "시간 손절",
-  ema21: "21일 지수선 이탈",
-};
-
-/** 규칙 버전 한 줄 설명 (자세한 규칙은 docs/ai-duel.md). 비교 지수만 시장마다 다르다 */
+/** 규칙 한 줄 설명 (자세한 규칙과 출처 스킬은 docs/ai-duel.md). 비교 지수만 시장마다 다르다 */
 const versionNote = (v: AiRuleVersion, benchmark: string) =>
   v === "v1"
-    ? "20일 신고가·깃발형 + 50일선 위 + 거래량 1.2배. 손절 ATR×2, 목표 +2R에서 정리"
-    : `v1 + 이동평균 정배열·52주 고점 근처·${benchmark}보다 강함·거래량 1.5배, 갭 3% 넘으면 추격 안 함. 손절 최대 −8%, +1R 뒤 본전 보호, 목표 없이 21일선 이탈에 정리, 최대 6종목`;
+    ? "모멘텀 버스트(Stockbee): 하루 +4% 돌파·범위 확대에 스킬 점수 80 이상이면 날씨와 상관없이 다음 날 시가에 사요. 손절은 신호 날 저가, +10% 하루나 5거래일이면 정리. 날씨가 나쁘면 비중 상한 안에서만"
+    : `미너비니 VCP: 추세 템플릿 7개 통과, 유효한 VCP, 점수 70 이상, 시장이 맑을 때만 피벗 돌파에 사요(피벗 +2%까지). 손절 최대 −8%. 팔기는 오닐 CANSLIM: +15%면 본전 보호 뒤 고점 −10%, +20%·+50%에 일부 매도. ${benchmark}와 비교`;
 
 const AI_MARKETS = [
   { value: "us", label: "미국" },
@@ -43,7 +36,7 @@ const COST_NOTE: Record<Market, string | null> = { us: null, kr: "수수료 0.01
 const pct = (n: number | null) => (n == null ? "—" : `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}%`);
 
 /**
- * AI 대결: AI 모의 계좌 두 개(v1 추세 추종, v2 원칙 강화) vs 내 매매 기록. 신호는 참고용, 선택과 주문은 사용자.
+ * AI 대결: AI 모의 계좌 두 개(도전형 모멘텀 버스트, 원칙형 미너비니·오닐) vs 내 매매 기록. 신호는 참고용, 선택과 주문은 사용자.
  * 미국·한국 계좌는 따로다. 전환은 홈·시장과 같은 "볼 시장"을 쓴다 (전체면 미국)
  */
 export function AiScreen() {
@@ -114,8 +107,8 @@ export function AiScreen() {
           <SectionTitle id="start-title">AI 계좌 열기</SectionTitle>
           <p className="mt-2 text-[15px] leading-[1.5] text-text-secondary">
             {market === "kr"
-              ? "한국 AI v1·v2에게 같은 시작 자금(원)을 주면 시작돼요. 미국 계좌와 따로 돌고, 코스피 200과 비교해요."
-              : "AI v1·v2에게 같은 시작 자금을 주면 대결이 시작돼요. 내 총 투자금과 같게 두면 비교가 공정해요."}
+              ? "한국 AI 도전형·원칙형에게 같은 시작 자금(원)을 주면 시작돼요. 미국 계좌와 따로 돌고, 코스피 200과 비교해요."
+              : "AI 도전형·원칙형에게 같은 시작 자금을 주면 대결이 시작돼요. 내 총 투자금과 같게 두면 비교가 공정해요."}
           </p>
           <button
             type="button"
@@ -149,16 +142,17 @@ function Duel({ data }: { data: AiDuelResponse }) {
   return (
     <div className="space-y-4 lg:space-y-5">
       {/* 위: 성적과 수익률 곡선 */}
-      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
+      {/* 두 패널은 같은 높이. 곡선이 성적 패널 높이만큼 늘어난다 */}
+      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:gap-5 lg:space-y-0">
         <section aria-labelledby="score-title" className={PANEL}>
           <SectionTitle id="score-title" aside={data.benchmarkPct != null ? `${data.benchmarkLabel} ${pct(data.benchmarkPct)}` : undefined}>
             성적
           </SectionTitle>
           <Scoreboard accounts={data.accounts} me={data.me} capital={data.capital} market={market} />
         </section>
-        <section aria-labelledby="curve-title" className={PANEL}>
+        <section aria-labelledby="curve-title" className={`${PANEL} flex flex-col`}>
           <SectionTitle id="curve-title">수익률 곡선</SectionTitle>
-          <div className="mt-3">
+          <div className="mt-3 flex-1">
             <DuelChart series={data.series} benchmarkLabel={data.benchmarkLabel} />
           </div>
         </section>
@@ -198,7 +192,7 @@ function Duel({ data }: { data: AiDuelResponse }) {
 
 /** 한 버전의 신호 카드: 제목(버전 색), 규칙 한 줄, 매수·매도·관찰 탭 */
 function VersionSignals({ view, market, benchmarkLabel }: { view: AiAccountView; market: Market; benchmarkLabel: string }) {
-  const tone = view.version === "v1" ? "bg-primary" : "bg-sector-healthcare";
+  const tone = VERSION_DOT[view.version];
   return (
     <section aria-labelledby={`signals-${view.version}`} className={PANEL}>
       <div className="flex items-center gap-2">
@@ -224,7 +218,7 @@ function Positions({ view, market }: { view: AiAccountView; market: Market }) {
     <section aria-labelledby={`ai-pos-${view.version}`} className={PANEL}>
       <div className="flex items-baseline justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className={`size-2.5 shrink-0 rounded-full ${view.version === "v1" ? "bg-primary" : "bg-sector-healthcare"}`} aria-hidden />
+          <span className={`size-2.5 shrink-0 rounded-full ${VERSION_DOT[view.version]}`} aria-hidden />
           <SectionTitle id={`ai-pos-${view.version}`}>{view.label} 거래</SectionTitle>
         </div>
         <span className="shrink-0 text-[13px] text-text-muted tabular-nums">현금 {usd(view.account.cash)}</span>
@@ -243,10 +237,10 @@ function Positions({ view, market }: { view: AiAccountView; market: Market }) {
                     <span className="truncate text-[14px] text-text-secondary">{displayName(p)}</span>
                   </span>
                   <span className="mt-0.5 block text-[13px] text-text-muted tabular-nums">
-                    {p.entryDate} {usd(p.entryPrice)}에 {p.shares}주, 손절 {usd(p.stopPrice)}
+                    {p.entryDate} {usd(p.entryPrice)}에 {p.shares}주{p.initialShares !== p.shares && ` (처음 ${p.initialShares}주)`}, 손절 {usd(p.stopPrice)}
                     {p.breakeven && " (본전 보호)"}
                     {p.targetPrice != null && `, 목표 ${usd(p.targetPrice)}`}
-                    {p.pendingExit && <span className="text-primary-hover">, 다음 시가 매도 예정({EXIT_KO[p.pendingExit]})</span>}
+                    {p.pendingExit && <span className="text-primary-hover">, 다음 시가 매도 예정({EXIT_KO[p.pendingExit] ?? p.pendingExit})</span>}
                   </span>
                 </span>
                 <span className="shrink-0 text-right text-[15px] tabular-nums">
@@ -268,7 +262,7 @@ function Positions({ view, market }: { view: AiAccountView; market: Market }) {
                 <li key={p.id} className="flex items-center gap-3 border-b border-border px-2 py-2.5 text-[14px] last:border-b-0">
                   <span className="w-14 shrink-0 font-semibold">{p.symbol}</span>
                   <span className="min-w-0 flex-1 text-text-secondary tabular-nums">
-                    {p.entryDate} → {p.exitDate}, {p.exitReason ? EXIT_KO[p.exitReason] : ""}
+                    {p.entryDate} → {p.exitDate}, {p.exitReason ? (EXIT_KO[p.exitReason] ?? p.exitReason) : ""}
                   </span>
                   <span className={`shrink-0 tabular-nums ${c?.tone ?? ""}`}>
                     {c?.text} {p.pnl != null && `(${p.pnl >= 0 ? "+" : "−"}${usd(Math.abs(p.pnl))})`}
@@ -296,16 +290,15 @@ function Scoreboard({ accounts, me, capital, market }: { accounts: AiAccountView
     { label: "최대 낙폭", get: (s) => (s.maxDrawdownPct == null ? "—" : `${s.maxDrawdownPct.toFixed(1)}%`) },
     { label: "보유 종목", get: (s) => `${s.openPositions}개` },
   ];
-  const head = (v: string) => (v === "v1" ? "text-primary" : "text-sector-healthcare");
-  return (
+    return (
     <>
       <table className="mt-3 w-full text-[14px] tabular-nums">
         <thead>
           <tr className="text-[12px] text-text-muted">
             <th className="py-1.5 text-left font-normal" />
             {accounts.map((a) => (
-              <th key={a.version} className={`py-1.5 text-right font-semibold ${head(a.version)}`}>
-                AI {a.version}
+              <th key={a.version} className={`py-1.5 text-right font-semibold ${VERSION_TEXT[a.version]}`}>
+                {a.label}
               </th>
             ))}
             {showMe && <th className="py-1.5 text-right font-semibold text-text">나</th>}
@@ -357,7 +350,7 @@ function StartSheet({
   replacing: boolean;
 }) {
   return (
-    <Sheet open={open} onClose={onClose} title={`${market === "kr" ? "한국 " : ""}${replacing ? "AI v1·v2 새로 시작" : "AI 시작 자금"}`}>
+    <Sheet open={open} onClose={onClose} title={`${market === "kr" ? "한국 " : ""}${replacing ? "AI 도전형·원칙형 새로 시작" : "AI 시작 자금"}`}>
       {open && <StartForm market={market} onDone={onClose} defaultCapital={defaultCapital} replacing={replacing} />}
     </Sheet>
   );
@@ -398,7 +391,7 @@ function StartForm({
     >
       {replacing && (
         <p className="rounded-xl bg-primary-tint/50 px-4 py-3 text-[14px] leading-[1.5]">
-          지금 AI v1·v2 계좌를 끝내고 같은 금액으로 둘 다 다시 시작해요. 지난 신호와 거래는 이번 대결에서 빠져요.
+          지금 AI 도전형·원칙형 계좌를 끝내고 같은 금액으로 둘 다 다시 시작해요. 지난 신호와 거래는 이번 대결에서 빠져요.
         </p>
       )}
       <label className="block text-[13px] text-text-secondary">

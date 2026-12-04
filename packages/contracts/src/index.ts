@@ -122,7 +122,7 @@ export interface StockDetail {
   levels: StockReport['levels'];
   holding: { shares: number; avgCost: number; stopPrice: number | null; targetPrice: number | null; openedAt: string } | null;
   watching: boolean;
-  /** AI v2 매수 규칙으로 본 지금 상태 (일봉 30개 미만이면 null) */
+  /** AI 원칙형 매수 규칙으로 본 지금 상태 (VCP 판정이 없으면 null) */
   readiness: WatchReadiness | null;
   /** 이 종목의 최근 AI 신호 (두 계좌) */
   signals: {
@@ -132,6 +132,7 @@ export interface StockDetail {
     verdict: AiSignal['verdict'];
     status: AiSignal['status'];
     triggerPrice: number | null;
+    limitPrice: number | null;
     stopPrice: number | null;
     targetPrice: number | null;
     reasonKo: string;
@@ -302,7 +303,7 @@ export interface PositionSize {
   risk: number;
 }
 
-/** 관심 종목이 왜 매수 대기인지: AI v2 매수 규칙 체크리스트 (docs/ai-duel.md) */
+/** 관심 종목이 왜 매수 대기인지: AI 원칙형 매수 규칙 체크리스트 (docs/ai-duel.md) */
 export interface WatchReadiness {
   /** 판단한 장 날짜 (뉴욕) */
   date: string;
@@ -310,8 +311,9 @@ export interface WatchReadiness {
   verdict: 'buy' | 'hold' | 'watch';
   checks: AiCheck[];
   reasonKo: string;
-  /** 조건부 매수가와 규칙상 손절가 */
+  /** 조건부 매수가(피벗 + 0.1%), 최고 매수가(피벗 + 2%), 규칙상 손절가 */
   triggerPrice: number;
+  limitPrice: number | null;
   stopPrice: number | null;
   /** 내 총 투자금 기준 수량 */
   mySize: PositionSize | null;
@@ -397,15 +399,19 @@ export interface AiSignal {
   side: 'buy' | 'sell';
   setups: string[];
   setupLabels: string[];
-  /** buy: 조건부 매수 | hold: 시장 때문에 보류 | watch: 셋업 약함 | sell: 매도 신호 */
+  /** buy: 매수 계획 | hold: 시장 때문에 보류 | watch: 조건 미달 | sell: 매도 신호 */
   verdict: 'buy' | 'hold' | 'watch' | 'sell';
-  /** planned(주문 대기) → filled | expired(3거래일 안에 못 넘음) | skipped, held, watch, done(매도 신호) */
+  /** planned(다음 거래일 매수 대기) → filled | expired(조건 가격을 못 넘음) | skipped, held, watch, done(매도 신호) */
   status: 'planned' | 'filled' | 'expired' | 'skipped' | 'held' | 'watch' | 'done';
   checks: AiCheck[];
   closePrice: number;
-  /** 조건부 매수가: 이 가격을 넘으면 산다 (신호 날 고가 + 1센트). 예전 신호는 null */
+  /** 도전형: 신호 종가(다음 날 시가에 삼). 원칙형: 조건부 매수가(피벗 + 0.1%). 예전 신호는 null */
   triggerPrice: number | null;
-  /** 내 총 투자금으로 같은 규칙(위험 1%, 종목당 20%)을 적용한 수량. 총 투자금이 없으면 null */
+  /** 원칙형: 이 가격보다 높게는 사지 않는다 (피벗 + 2%) */
+  limitPrice: number | null;
+  /** 스킬 점수 (도전형 모멘텀 버스트, 원칙형 VCP) */
+  score: number | null;
+  /** 내 총 투자금으로 같은 규칙의 수량 계산을 적용한 수량. 총 투자금이 없으면 null */
   mySize: PositionSize | null;
   stopPrice: number | null;
   targetPrice: number | null;
@@ -439,16 +445,18 @@ export interface AiPositionRow {
   shares: number;
   entryDate: string;
   entryPrice: number;
-  /** v2는 +1R을 넘으면 본전으로 올라간다 */
+  /** 원칙형은 +15%를 넘으면 본전으로, 그 뒤 고점 −10%로 따라 올라간다 */
   stopPrice: number;
-  /** v1 고정 목표가. v2는 목표가 없이 추세 이탈로 판다 */
+  /** 지금 규칙은 목표가가 없다. 예전 v1 포지션만 값이 있다 */
   targetPrice: number | null;
   breakeven: boolean;
   lastClose: number | null;
   pnl: number | null;
   pnlPct: number | null;
-  /** 다음 날 시가에 팔 예정이면 그 이유 (ma50 | time) */
+  /** 다음 날 시가에 팔 예정이면 그 이유 (EXIT_LABEL 키) */
   pendingExit: string | null;
+  /** 처음 산 수량 (원칙형 일부 익절로 shares가 줄어든다) */
+  initialShares: number;
 }
 
 export interface AiClosedRow {

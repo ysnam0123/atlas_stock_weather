@@ -6,7 +6,7 @@ import { Check, Newspaper, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { SectionTitle } from "@/shared/ui/section-title";
-import { changeText, displayName, money, usd } from "@/shared/lib/format";
+import { changeText, displayName, money } from "@/shared/lib/format";
 import { HoldingSheet, type SheetTarget } from "@/features/my/holding-sheet";
 import { StockInfoSheet } from "@/features/my/stock-info-sheet";
 import { useAddWatch, useMy } from "@/features/my/use-my";
@@ -14,6 +14,7 @@ import { priceView, useQuotes } from "@/shared/hooks/use-quotes";
 import { api } from "@/shared/api/client";
 import { tradeDay } from "@/shared/lib/time";
 import { PANEL } from "@/shared/ui/panel";
+import { EXIT_KO, VERSION_NAME } from "@/features/ai/signals";
 import { DeepAnalysis } from "./deep-analysis";
 import { type PlanLine, PlanChart } from "./plan-chart";
 
@@ -29,7 +30,6 @@ const STATUS_KO: Record<string, string> = {
   watch: "관찰",
   done: "매도 신호",
 };
-const EXIT_KO: Record<string, string> = { stop: "손절가", target: "목표가", ma50: "50일선 이탈", time: "시간 손절", ema21: "21일 지수선 이탈" };
 
 /** 계획 가격선: 내 것은 진한 색, AI 규칙 것은 점선 */
 function planLines(d: StockDetail): PlanLine[] {
@@ -170,16 +170,15 @@ export function StockScreen({ symbol }: { symbol: string }) {
 
 function Readiness({ d }: { d: StockDetail }) {
   const r = d.readiness;
+  const usd = (n: number) => money(n, d.market);
   return (
     <section aria-labelledby="readiness-title">
-      <SectionTitle id="readiness-title" aside="AI v2 매수 규칙">
+      <SectionTitle id="readiness-title" aside="AI 원칙형 매수 규칙">
         지금 사도 되는 자리인가
       </SectionTitle>
       {!r ? (
         <p className="mt-2 text-[15px] text-text-muted">
-          {d.market === "kr"
-            ? "한국 종목은 아직 AI 규칙으로 판정하지 않아요. 한국 시장 날씨가 생기면 같이 붙여요."
-            : "일봉이 30개보다 적어 판단하지 않아요."}
+          최근 VCP 스캔에 없어서 판단하지 않아요. 추세 템플릿을 거의 통과하는 종목만 스캔해요.
         </p>
       ) : (
         <>
@@ -209,7 +208,7 @@ function Readiness({ d }: { d: StockDetail }) {
           {r.verdict !== "watch" && r.stopPrice != null && (
             <p className="mt-3 rounded-lg bg-surface px-3 py-2 text-[14px] leading-[1.5] tabular-nums">
               {r.verdict === "hold" && "시장이 맑아지면 "}
-              {usd(r.triggerPrice)} 넘으면 매수, 손절가 {usd(r.stopPrice)}
+              {usd(r.triggerPrice)} 넘으면 매수{r.limitPrice != null && ` (${usd(r.limitPrice)}보다 비싸면 안 삼)`}, 손절가 {usd(r.stopPrice)}
               {r.mySize && (
                 <>
                   . 내 계좌라면 <span className="font-semibold">{r.mySize.shares}주</span> ({usd(r.mySize.amount)}), 손절되면 {usd(r.mySize.risk)}
@@ -299,7 +298,7 @@ function AiHistory({ d }: { d: StockDetail }) {
         <ul className="mt-2">
           {d.aiPositions.map((p) => (
             <li key={`${p.version}-${p.entryDate}`} className="border-b border-border py-2 text-[14px] tabular-nums last:border-b-0">
-              <span className="font-medium">AI {p.version}</span>{" "}
+              <span className="font-medium">AI {VERSION_NAME[p.version]}</span>{" "}
               {p.status === "open"
                 ? `보유 중: ${p.entryDate}에 ${p.shares}주 ${money(p.entryPrice, d.market)}, 손절가 ${money(p.stopPrice, d.market)}`
                 : `${p.entryDate} ${money(p.entryPrice, d.market)}에 사서 ${p.exitDate} ${money(p.exitPrice ?? 0, d.market)}에 팖 (${EXIT_KO[p.exitReason ?? ""] ?? p.exitReason})`}
@@ -308,10 +307,10 @@ function AiHistory({ d }: { d: StockDetail }) {
           {d.signals.map((s, i) => (
             <li key={`${s.version}-${s.date}-${s.side}-${i}`} className="border-b border-border py-2 last:border-b-0">
               <p className="text-[14px]">
-                <span className="text-text-muted tabular-nums">{s.date}</span> <span className="font-medium">AI {s.version}</span>{" "}
+                <span className="text-text-muted tabular-nums">{s.date}</span> <span className="font-medium">AI {VERSION_NAME[s.version]}</span>{" "}
                 {VERDICT_KO[s.verdict] ?? s.verdict}
                 {s.status !== s.verdict && s.status !== "held" && s.status !== "done" && `, ${STATUS_KO[s.status] ?? s.status}`}
-                {s.triggerPrice != null && s.verdict !== "watch" && s.side === "buy" && (
+                {s.triggerPrice != null && s.limitPrice != null && s.verdict !== "watch" && s.side === "buy" && (
                   <span className="tabular-nums text-text-secondary">, {money(s.triggerPrice, d.market)} 넘으면</span>
                 )}
               </p>

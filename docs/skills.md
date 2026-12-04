@@ -117,6 +117,20 @@ Phase 9에서 쓴다. 키는 `.env`의 `DART_API_KEY`, `KRX_API_KEY`이고, 스�
 vcp-screener는 FMP 무료 플랜에서 여러 종목 시세 요청(batch quote, 402)과 옛 API(403)가 막혀 그대로는 돌지 않는다.
 `scripts/skills/vcp_local.py`가 스킬의 FMP 클라이언트만 바꿔 끼워 Atlas `price_bars`(야후 2년 일봉)를 넣는다. 판정 로직은 스킬 그대로이고 네트워크 요청은 없다.
 
-- 범위: ai_daily 후보 30개 + 관심 종목 (S&P 500 전체 아님)
+- 범위: ai_daily 추세 후보 최대 150개(시장 전체 종가로 고름, `docs/ai-duel.md`) + 관심 종목
 - 없는 값: 시가총액·섹터 (보고서용이라 점수에는 영향 없음)
 - 스킬을 업데이트하면 `vcp.adapter.spec.ts`와 실제 실행으로 다시 확인한다 (클라이언트 메서드 이름이 바뀌면 깨진다)
+
+## AI 계좌용 스킬 (2026-12-04)
+
+AI 규칙은 아래 스킬 기준을 그대로 쓴다 (`docs/ai-duel.md`).
+
+| 스킬 | 실행 | 하는 일 |
+| --- | --- | --- |
+| `us-closes` | `scripts/skills/us_closes.py` (python3) | trader-scanner의 야후 spark 요청으로 미국 보통주 전체 1년 종가 → `closes.json`(작업 파일), `summary.json`(skill_outputs에 남김). 키 불필요 |
+| `momentum-burst` | `scripts/skills/burst_local.py` (uv) | stockbee-momentum-burst-screener의 판정 함수에 Atlas 일봉(`bars.json`)을 넣는다. 네트워크 요청 없음. 한국은 날짜 확인을 KRX 장 날짜로 바꾸고 최소 가격 1,000원, 최소 거래량 0, $0.90 트리거 끔 |
+| `vcp-screener` | `scripts/skills/vcp_local.py` | 위 "VCP 스크리너 우회" |
+| breakout-trade-planner | 스크립트 실행 없이 기준만 옮김 (`backend/src/ai/strategy-v2.ts` `PLANNER`) | 피벗 +0.1% 진입, +2% 최고가, 마지막 수축 저점 −1% 손절, 위험 8% 한도, 등급별 위험 배수 |
+| position-sizer | 기준만 옮김 (`strategy.ts` `CHALLENGER`) | 위험 1%, 종목당 10%, 열린 위험 8% |
+
+trader-scanner·trader-kr-scanner 일봉 셋업 스캔은 AI 계좌에서 더 쓰지 않는다 (레지스트리에는 남겨 둠).

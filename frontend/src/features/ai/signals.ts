@@ -1,6 +1,29 @@
 import type { AiDuelResponse, AiRuleVersion, AiSignal } from "@atlas/contracts";
 
-/** 대표 계좌: 더 엄격한 v2 (없으면 첫 계좌) */
+/** 규칙 이름 (backend ai.service VERSION_LABEL과 같게) */
+export const VERSION_NAME: Record<AiRuleVersion, string> = { v1: "도전형", v2: "원칙형" };
+
+/** 규칙 색: 도전형 파랑, 원칙형 초록 (점·글자) */
+export const VERSION_DOT: Record<AiRuleVersion, string> = { v1: "bg-primary", v2: "bg-sector-healthcare" };
+export const VERSION_TEXT: Record<AiRuleVersion, string> = { v1: "text-primary", v2: "text-sector-healthcare" };
+
+/** AI 계좌 매도 이유 (backend ai/strategy.ts EXIT_LABEL). 예전 규칙 이유도 지난 거래 표시용으로 남긴다 */
+export const EXIT_KO: Record<string, string> = {
+  stop: "손절가",
+  burst_profit: "하루 +10% 뒤 정리",
+  no_follow: "3일째 진입가 아래",
+  time: "5거래일 시간 정리",
+  trail: "고점 −10% 이탈",
+  breakeven: "본전 보호",
+  market: "시장 비",
+  partial_20: "+20% 일부 매도",
+  partial_50: "+50% 일부 매도",
+  target: "목표가",
+  ma50: "50일선 이탈",
+  ema21: "21일 지수선 이탈",
+};
+
+/** 대표 계좌: 원칙형 v2 (없으면 첫 계좌) */
 export const primaryAccount = (ai: AiDuelResponse | undefined) => ai?.accounts.find((a) => a.version === "v2") ?? ai?.accounts[0];
 
 /** 대표 계좌의 가장 최근 장 신호 */

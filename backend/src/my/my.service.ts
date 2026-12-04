@@ -3,24 +3,17 @@ import { PricesService } from '../jobs/prices.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { stopOptions } from '../holdings/stop-options.js';
 import { BENCHMARK } from '../ai/ai-daily.job.js';
-import { type Bar, type Condition, type VcpInfo, vcpActive } from '../ai/strategy.js';
+import { type Bar, type Condition, type VcpInfo } from '../ai/strategy.js';
 import { adaptVcp } from '../adapters/vcp.adapter.js';
-import { evaluateBuyV2, mySize } from '../ai/strategy-v2.js';
+import { aiMarket } from '../ai/markets.js';
+import { evaluatePrincipled, mySize } from '../ai/strategy-v2.js';
+import type { Market } from '../generated/prisma/client.js';
 import { lookupMembers } from '../jobs/congress-members.js';
 import { swingLevels } from '../stock/levels.js';
 
-interface ScanHit {
-  symbol: string;
-  setups: string[];
-  rsi?: number | null;
-  close_date: string;
-}
-
 interface ScanContext {
-  hits: Map<string, ScanHit>;
   vcp: Map<string, VcpInfo>;
-  spy: Bar[];
-  condition: Condition | null;
+  condition: Record<Market, Condition | null>;
 }
 
 const SEARCH_LIMIT = 20;
@@ -167,7 +160,7 @@ export class MyService {
       this.capital(),
     ]);
     const closes = await this.lastCloses([...holdings, ...watch].map((x) => x.symbol));
-    const scan = await this.scanContext(watch.some((w) => w.info.market === 'us'));
+    const scan = await this.scanContext(watch.length > 0);
 
     const price = (symbol: string) => {
       const c = closes.get(symbol);
@@ -237,28 +230,48 @@ export class MyService {
           addedAt: w.addedAt.toISOString(),
           ...price(w.symbol),
           // AI v2 규칙은 미국 시장 날씨·SPY 기준이라 한국 종목은 아직 판정하지 않는다 (Phase 9 B3)
-          readiness: w.info.market === 'us' ? await this.readiness(w.symbol, scan, capital) : null,
+          readiness: await this.readiness(w.symbol, w.info.market, scan, capital),
         })),
       ),
     };
   }
 
-  /** 매수 규칙 판정에 필요한 그날의 스캔·VCP·SPY·날씨. needed가 false면 날씨만 */
+  /** 원칙형 판정에 필요한 최근 VCP 판정과 시장별 날씨. needed가 false면 날씨만 */
   private async scanContext(needed: boolean): Promise<ScanContext> {
-    const weather = await this.prisma.marketSnapshot.findFirst({
-      where: { market: 'us', condition: { not: null } },
-      orderBy: { tradeDate: 'desc' },
-    });
+    const [us, kr] = await Promise.all(
+      (['us', 'kr'] as const).map((market) =>
+        this.prisma.marketSnapshot.findFirst({ where: { market, condition: { not: null } }, orderBy: { tradeDate: 'desc' } }),
+      ),
+    );
     return {
-      hits: needed ? await this.latestScan() : new Map(),
       vcp: needed ? await this.latestVcp() : new Map(),
-      spy: needed ? await this.bars(BENCHMARK) : [],
-      condition: (weather?.condition ?? null) as Condition | null,
+      condition: { us: (us?.condition ?? null) as Condition | null, kr: (kr?.condition ?? null) as Condition | null },
     };
   }
 
   /**
-   * 종목 상세 (Phase 6): 2년 일봉, 내 보유·관심, AI v2 매수 규칙 판정, 그 종목의 AI 신호·포지션, 내 매매 기록.
+   * 최근 vcp-screener 판정 (ai_daily가 후보 + 관심 종목에 돌린 것). 미국·한국 실행이 따로라
+   * 최근 몇 번을 새것부터 합친다 (같은 종목은 새것이 이긴다)
+   */
+  private async latestVcp(): Promise<Map<string, VcpInfo>> {
+    const outs = await this.prisma.skillOutput.findMany({
+      where: { skillId: 'vcp-screener', status: 'success' },
+      orderBy: { createdAt: 'desc' },
+      take: 4,
+      select: { rawJson: true },
+    });
+    const merged = new Map<string, VcpInfo>();
+    for (const o of outs) for (const [k, v] of adaptVcp(o.rawJson ?? null)) if (!merged.has(k)) merged.set(k, v);
+    return merged;
+  }
+
+  private async bars(symbol: string): Promise<Bar[]> {
+    const rows = await this.prisma.priceBar.findMany({ where: { symbol }, orderBy: { date: 'asc' } });
+    return rows.map((r) => ({ date: day(r.date), open: r.open, high: r.high, low: r.low, close: r.close, volume: r.volume }));
+  }
+
+  /**
+   * 종목 상세 (Phase 6): 2년 일봉, 내 보유·관심, AI 원칙형 매수 규칙 판정, 그 종목의 AI 신호·포지션, 내 매매 기록.
    * 처음 보는 종목이거나 일봉이 SPY보다 오래됐으면 야후에서 바로 받는다 (한 번, 1초 안팎)
    */
   async detail(symbol: string) {
@@ -290,8 +303,7 @@ export class MyService {
       }),
       this.prisma.trade.findMany({ where: { symbol }, orderBy: { date: 'desc' } }),
     ]);
-    const readiness =
-      info.market === 'us' && bars.length >= 30 ? await this.readiness(symbol, await this.scanContext(true), capital) : null;
+    const readiness = await this.readiness(symbol, info.market, await this.scanContext(true), capital);
     const last = bars.at(-1);
     const prev = bars.at(-2);
     return {
@@ -323,6 +335,7 @@ export class MyService {
         verdict: s.verdict,
         status: s.status,
         triggerPrice: s.triggerPrice,
+        limitPrice: s.limitPrice,
         stopPrice: s.stopPrice,
         targetPrice: s.targetPrice,
         reasonKo: s.reasonKo,
@@ -344,69 +357,27 @@ export class MyService {
     };
   }
 
-  /** 가장 최근 trader-scanner 원본 출력의 종목별 셋업·RSI (ai_daily가 저장한 것) */
-  private async latestScan(): Promise<Map<string, ScanHit>> {
-    const out = await this.prisma.skillOutput.findFirst({
-      where: { skillId: 'trader-scanner', status: 'success' },
-      orderBy: { createdAt: 'desc' },
-      select: { rawJson: true },
-    });
-    const hits = ((out?.rawJson as { hits?: ScanHit[] } | null)?.hits ?? []).filter((h) => h.symbol);
-    return new Map(hits.map((h) => [h.symbol, h]));
-  }
-
-  /** 가장 최근 vcp-screener 출력 (ai_daily가 후보 + 관심 종목에 돌린 것) */
-  private async latestVcp(): Promise<Map<string, VcpInfo>> {
-    const out = await this.prisma.skillOutput.findFirst({
-      where: { skillId: 'vcp-screener', status: 'success' },
-      orderBy: { createdAt: 'desc' },
-      select: { rawJson: true },
-    });
-    return adaptVcp(out?.rawJson ?? null);
-  }
-
-  private async bars(symbol: string): Promise<Bar[]> {
-    const rows = await this.prisma.priceBar.findMany({ where: { symbol }, orderBy: { date: 'asc' } });
-    return rows.map((r) => ({ date: day(r.date), open: r.open, high: r.high, low: r.low, close: r.close, volume: r.volume }));
-  }
-
   /**
-   * 관심 종목을 AI v2 매수 규칙으로 본다 (계산은 전부 스크립트, 절대 규칙 2).
-   * 셋업은 그날 스캔 결과에서 가져오고, 스캔에 없으면 셋업 없음으로 본다.
+   * 관심 종목을 AI 원칙형 매수 규칙으로 본다 (계산은 전부 스크립트, 절대 규칙 2).
+   * 판정은 ai_daily가 돌린 VCP 결과다. 아직 판정한 적 없는 종목(오늘 추가 등)은 null
    */
-  private async readiness(symbol: string, scan: ScanContext, capital: number | null) {
-    const bars = await this.bars(symbol);
-    if (bars.length < 30) return null;
-    const last = bars.at(-1)!;
-    const hit = scan.hits.get(symbol);
-    const sameDay = hit?.close_date === last.date;
-    const earnings = await this.prisma.calendarEvent.findFirst({
-      where: { type: 'earnings', symbol, date: { gte: new Date(`${last.date}T00:00:00Z`) } },
-      orderBy: { date: 'asc' },
-    });
-    const vcp = scan.vcp.get(symbol) ?? null;
-    const setups = sameDay ? [...hit.setups] : [];
-    if (vcpActive(vcp) && !setups.includes('vcp')) setups.unshift('vcp');
-    const e = evaluateBuyV2({
-      vcp,
-      setups,
-      rsi: sameDay ? (hit.rsi ?? null) : null,
-      bars,
-      benchmark: scan.spy,
-      condition: scan.condition,
-      daysToEarnings: earnings ? Math.round((earnings.date.getTime() - new Date(`${last.date}T00:00:00Z`).getTime()) / DAY_MS) : null,
-    });
-    // 스캔에 없던 종목은 "셋업 없음"으로 보여준다
-    const checks = e.checks.map((c) => (c.key === 'setup' && !c.detail ? { ...c, detail: '오늘 찾은 셋업 없음' } : c));
+  private async readiness(symbol: string, market: Market, scan: ScanContext, capital: number | null) {
+    const vcp = scan.vcp.get(symbol);
+    if (!vcp) return null;
+    const e = evaluatePrincipled(vcp, scan.condition[market], aiMarket(market));
+    if (!e) return null;
+    const last = (await this.prisma.priceBar.findFirst({ where: { symbol }, orderBy: { date: 'desc' } }))?.date;
     return {
-      date: last.date,
+      date: last ? day(last) : null,
       verdict: e.verdict,
-      checks,
+      checks: e.checks,
       reasonKo: e.reasonKo,
       triggerPrice: e.triggerPrice,
+      limitPrice: e.limitPrice,
       stopPrice: e.stopPrice,
-      mySize: e.verdict === 'watch' ? null : mySize(capital, e.triggerPrice, e.stopPrice),
-      vcp: vcp && { valid: vcp.valid, state: vcp.state, rating: vcp.rating, pivot: vcp.pivot, distancePct: vcp.distancePct, contractions: vcp.contractions },
+      // 내 총 투자금은 달러라 미국 종목만
+      mySize: e.verdict === 'watch' || market !== 'us' ? null : mySize(capital, e.limitPrice, e.stopPrice, vcp.score),
+      vcp: { valid: vcp.valid, state: vcp.state, rating: vcp.rating, pivot: vcp.pivot, distancePct: vcp.distancePct, contractions: vcp.contractions },
     };
   }
 

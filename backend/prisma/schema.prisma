@@ -261,7 +261,11 @@ model AiSignal {
   status      String // planned | filled | expired | held | watch | skipped | done
   checks      Json // [{ key, label, pass, detail }]
   closePrice  Float
-  triggerPrice Float? // 조건부 매수가: 신호 날 고가 + 1센트. 3거래일 안에 넘으면 체결
+  triggerPrice Float? // 매수 기준가. 도전형은 신호 종가(다음 날 시가에 삼), 원칙형은 피벗 + 0.1% 조건부 매수가
+  /** 원칙형: 이 가격보다 높게는 사지 않는다 (피벗 + 2%, breakout-trade-planner worst entry) */
+  limitPrice   Float?
+  /** 스킬 점수: 도전형은 모멘텀 버스트 점수, 원칙형은 VCP 점수 (원칙형 수량의 등급 배수) */
+  score        Float?
   stopPrice   Float?
   targetPrice Float?
   shares      Int?
@@ -290,14 +294,20 @@ model AiPosition {
   stopPrice   Float
   /** v1은 고정 목표가, v2는 목표가 없이 추세 이탈로 판다 */
   targetPrice Float?
-  /** v2: +1R을 넘어 손절가를 본전으로 올렸는지 */
+  /** 원칙형: +15%를 넘어 손절가를 본전으로 올렸는지 */
   breakeven   Boolean   @default(false)
+  /** 처음 산 수량. 원칙형은 일부 익절로 shares가 줄어든다 */
+  initialShares Int?
+  /** 일부 익절 기록 [{date, shares, price, reason}] */
+  partials    Json?
+  /** 일부 익절로 이미 실현한 손익 (비용 뺀 값). 다 팔면 pnl에 더해진다 */
+  partialPnl  Float     @default(0)
   status      String // open | closed
   /** 종가 규칙(50일선 이탈·시간 손절)에 걸려 다음 날 시가에 팔 예정이면 그 이유 */
   pendingExit String?
   exitDate    DateTime? @db.Date
   exitPrice   Float?
-  exitReason  String? // stop | target | ma50 | time
+  exitReason  String? // EXIT_LABEL 키 (strategy.ts)
   pnl         Float?
 
   @@index([accountId, status])

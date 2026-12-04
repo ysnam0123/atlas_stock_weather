@@ -1,29 +1,31 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
 import type { AiAccount, Prisma } from '../generated/prisma/client.js';
 import { repoRoot } from '../common/paths.js';
+import { adaptBurst } from '../adapters/burst.adapter.js';
 import { adaptVcp } from '../adapters/vcp.adapter.js';
+import type { KrSeries } from '../jobs/kr-breadth.js';
 import { PricesService } from '../jobs/prices.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SkillRunnerService } from '../skills/skill-runner.service.js';
 import {
   type Bar,
+  type BurstInfo,
+  type BuyEvaluation,
+  CHALLENGER,
   type Condition,
-  ENTRY,
   EXIT_LABEL,
-  evaluateBuy,
+  evaluateChallenger,
   evaluateHolding,
+  marketGate,
   monthDay,
-  fillBuyStop,
-  RULES,
-  sizePosition,
-  sma,
-  stepPosition,
+  sizeChallenger,
+  stepChallenger,
   type VcpInfo,
-  vcpActive,
 } from './strategy.js';
-import { ema, evaluateBuyV2, riskPctV2, RULES_V2, sizePositionV2, stepPositionV2 } from './strategy-v2.js';
+import { CANSLIM, evaluatePrincipled, fillPrincipled, PLANNER, type PartialSale, sizePrincipled, stepPrincipled } from './strategy-v2.js';
+import { type CloseSeries, krCloseSeries, pickStage2 } from './universe.js';
 import { krTradedSymbols, US_ONLY } from '../common/markets.js';
 import { type AiMarket, type AiMarketRules, aiMarket, US_AI } from './markets.js';
 
@@ -31,42 +33,23 @@ export const AI_DAILY = 'ai_daily';
 /** 한국 계좌. KRX 일봉·한국 날씨 다음에 돈다 (Phase 9 B3) */
 export const AI_DAILY_KR = 'ai_daily_kr';
 
-/** 스캐너 결과 중 일봉을 받아 판단할 종목 수 */
-const MAX_CANDIDATES = 30;
 /** 미국 벤치마크. 한국은 markets.ts KR_AI.benchmark */
 export const BENCHMARK = US_AI.benchmark;
 const PLAIN_TICKER = /^[A-Z]{1,5}(\.[A-Z])?$/;
-/** 변동성 상품(ETN)은 주식이 아니라 추세 추종 대상에서 뺀다 */
+/** 변동성 상품(ETN)은 주식이 아니라 후보에서 뺀다 */
 const NOT_STOCK = /\b(ETN|iPath|Exchange Traded Notes?|VIX)\b/i;
-const TREND_SETUPS = new Set(['breakout_20d', 'bull_flag']);
+/** 한국 1단계: 1년 상대 강도(252거래일)와 200일선 상승(222거래일)을 볼 만큼 */
+const KR_LOOKBACK_DAYS = 400;
 const DAY_MS = 86_400_000;
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const toDate = (s: string) => new Date(`${s}T00:00:00Z`);
 
-interface Candidate {
-  hit: ScanHit;
-  bars: Bar[];
-  daysToEarnings: number | null;
-  vcp: VcpInfo | null;
-}
-
-interface ScanHit {
-  symbol: string;
-  setups: string[];
-  price: number;
-  close_date: string;
-  rsi?: number | null;
-  volume?: number;
-  /** trader-kr-scanner: 그날 거래대금 (원) */
-  value_krw?: number;
-}
-
 /**
- * AI 모의 계좌 하루 처리 (docs/ai-duel.md). 규칙 버전(v1, v2)마다 계좌가 따로 있고 같은 스캔 결과를 쓴다.
- * 미국과 한국은 계좌·스캐너·날씨·비교 지수가 따로다 (run('kr')). 규칙은 같고 호가·표기·비용만 markets.ts로 바뀐다.
- * 계좌마다: 1) 어제 낸 매수 신호를 오늘 시가에 체결  2) 새 봉으로 손절·청산  3) 계좌 가치
- * 공통: 4) 스캐너로 셋업 찾기 → 계좌마다 자기 규칙으로 판단·계획  5) 내 보유 종목 매도 신호  6) 내 계좌 가치
+ * AI 모의 계좌 하루 처리 (docs/ai-duel.md). 규칙마다 계좌가 따로다: v1 도전형(모멘텀 버스트), v2 원칙형(미너비니 + 오닐).
+ * 미국과 한국은 계좌·날씨·비교 지수가 따로다 (run('kr')). 규칙은 같고 호가·표기·비용만 markets.ts로 바뀐다.
+ * 계좌마다: 1) 어제 낸 매수 계획을 오늘 봉으로 체결  2) 새 봉으로 손절·익절·청산  3) 계좌 가치
+ * 공통: 4) 후보 고르기(1단계 종가 → 2단계 스킬 판정) → 계좌마다 자기 규칙으로 판단·계획  5) 내 보유 종목 매도 신호  6) 내 계좌 가치
  * 실패한 단계는 건너뛰고 나머지를 계속한다 (절대 규칙 4).
  */
 @Injectable()
@@ -110,11 +93,15 @@ export class AiDailyJob {
     const notes: string[] = [];
     try {
       const accounts = await this.prisma.aiAccount.findMany({ where: { active: true, market }, orderBy: { ruleVersion: 'asc' } });
-      const weather = await this.prisma.marketSnapshot.findFirst({
+      const weathers = await this.prisma.marketSnapshot.findMany({
         where: { market, condition: { not: null } },
         orderBy: { tradeDate: 'desc' },
+        take: 300,
+        select: { tradeDate: true, condition: true, exposureCeiling: true },
       });
+      const weather = weathers[0];
       const condition = (weather?.condition ?? null) as Condition | null;
+      const conditionOn = new Map(weathers.map((w) => [day(w.tradeDate), w.condition as Condition]));
 
       if (!accounts.length) notes.push('AI 계좌가 없어 체결·신호를 건너뜀');
 
@@ -130,23 +117,23 @@ export class AiDailyJob {
       await this.refreshBars(px, [...symbols]);
       for (const a of accounts) {
         await this.fill(a, px);
-        await this.manage(a, px);
+        await this.manage(a, px, conditionOn);
         await this.snapshot(a.id, px);
       }
 
-      // 4) 새 셋업 (스캔은 한 번, 판단은 계좌마다)
+      // 4) 새 후보 (고르기는 한 번, 판단은 계좌마다)
       if (accounts.length) {
         try {
           const found = await this.scan(run.id, accounts, condition, weather?.exposureCeiling ?? null, px);
-          notes.push(`셋업 ${found}개 판단 (${accounts.map((a) => a.ruleVersion).join(', ')})`);
+          notes.push(`추세 후보 ${found.trend}개(VCP), 버스트 후보 ${found.burst}개 판단`);
         } catch (err) {
-          notes.push(`스캔 실패: ${String(err)}`);
-          this.logger.warn(`스캔 실패: ${String(err)}`);
+          notes.push(`후보 고르기 실패: ${String(err)}`);
+          this.logger.warn(`후보 고르기 실패: ${String(err)}`);
         }
       }
 
-      // 5) 내 종목 매도 신호, 6) 내 계좌 가치 (총 투자금이 달러라 미국만)
-      for (const a of accounts) await this.myHoldingSignals(a, px);
+      // 5) 내 종목 매도 신호(원칙형 규칙), 6) 내 계좌 가치 (총 투자금이 달러라 미국만)
+      for (const a of accounts.filter((x) => x.ruleVersion === 'v2')) await this.myHoldingSignals(a, px);
       if (market === 'us') await this.mySnapshot();
 
       await this.prisma.run.update({
@@ -165,55 +152,40 @@ export class AiDailyJob {
   }
 
   /**
-   * 조건부 매수 주문(planned)을 신호 다음 거래일부터 봉 하나씩 본다 (strategy.ts ENTRY).
-   * 고가가 조건 가격을 넘은 첫날 체결: 시가가 이미 위면 시가, 장중에 넘으면 조건 가격.
-   * v2는 시가가 조건 가격보다 3% 넘게 높게 시작하면 추격하지 않는다. 3거래일 안에 못 넘으면 취소.
+   * 매수 계획(planned)은 신호 다음 거래일 하루만 유효하다.
+   * 도전형: 그날 시가에 산다 (시가가 손절가 이하면 사지 않음). 원칙형: 조건부 매수가를 넘으면 산다, 최고 매수가보다 높게는 안 산다.
    */
   private async fill(account: AiAccount, px: AiMarketRules) {
-    const planned = await this.prisma.aiSignal.findMany({
-      where: { accountId: account.id, status: 'planned' },
-      orderBy: { date: 'asc' },
-    });
+    const planned = await this.prisma.aiSignal.findMany({ where: { accountId: account.id, status: 'planned' }, orderBy: { date: 'asc' } });
+    const fmt = px.fmt;
     for (const s of planned) {
-      const bars = await this.bars(s.symbol);
-      const after = bars.filter((b) => b.date > day(s.date)).slice(0, ENTRY.validDays);
-      // 예전(다음 날 시가) 방식으로 계획된 신호는 신호 종가를 조건 가격으로 본다
-      const trigger = s.triggerPrice ?? s.closePrice;
-      const usd = px.fmt;
-
-      let next: Bar | null = null;
+      const next = (await this.bars(s.symbol)).find((b) => b.date > day(s.date));
+      if (!next) continue; // 아직 다음 봉이 없다
+      const stop = s.stopPrice;
       let price: number | null = null;
       let skip: string | null = null;
-      for (const bar of after) {
-        if (account.ruleVersion === 'v2' && bar.open > trigger * (1 + RULES_V2.maxGapPct)) {
-          skip = `${bar.date} 시가 ${usd(bar.open)}가 조건 가격 ${usd(trigger)}보다 ${((bar.open / trigger - 1) * 100).toFixed(1)}% 높게 시작해 추격하지 않음`;
-          break;
+      if (stop == null) skip = '손절가가 없어 사지 않음';
+      else if (account.ruleVersion === 'v2') {
+        const r = fillPrincipled(s.triggerPrice ?? s.closePrice, s.limitPrice ?? Number.POSITIVE_INFINITY, next);
+        if (r == null) {
+          await this.prisma.aiSignal.update({
+            where: { id: s.id },
+            data: { status: 'expired', note: `${next.date}에 ${fmt(s.triggerPrice ?? s.closePrice)}를 넘지 않아 주문 취소` },
+          });
+          continue;
         }
-        price = fillBuyStop(trigger, bar);
-        if (price != null) {
-          next = bar;
-          break;
-        }
-      }
-      if (!skip && !next) {
-        if (after.length < ENTRY.validDays) continue; // 아직 기다리는 중
-        await this.prisma.aiSignal.update({
-          where: { id: s.id },
-          data: { status: 'expired', note: `${ENTRY.validDays}거래일 안에 ${usd(trigger)}를 넘지 않아 주문 취소` },
-        });
-        continue;
-      }
+        if ('skip' in r) skip = `${next.date} 시가 ${fmt(next.open)}가 최고 매수가 ${fmt(s.limitPrice!)}보다 높아 추격하지 않음`;
+        else price = r.price;
+      } else if (next.open <= stop) skip = `${next.date} 시가 ${fmt(next.open)}가 손절가 ${fmt(stop)} 이하라 사지 않음`;
+      else price = next.open;
 
       const { cash } = await this.prisma.aiAccount.findUniqueOrThrow({ where: { id: account.id } });
       // 한국은 살 때 수수료가 붙는다 (markets.ts)
       const unit = price != null ? price * (1 + px.buyCost) : 0;
       const shares = price != null ? Math.min(s.shares ?? 0, Math.floor(cash / unit)) : 0;
-      if (!skip) {
-        if (s.stopPrice == null || price! <= s.stopPrice) skip = `체결가 ${usd(price!)}가 손절가 아래라 사지 않음`;
-        else if (account.ruleVersion === 'v1' && s.targetPrice == null) skip = '목표가가 없어 사지 않음';
-        else if (shares <= 0) skip = '현금이 모자라 사지 않음';
-      }
-      if (skip || !next || price == null) {
+      if (!skip && price != null && price <= stop!) skip = `체결가 ${fmt(price)}가 손절가 이하라 사지 않음`;
+      if (!skip && shares <= 0) skip = '현금이 모자라 사지 않음';
+      if (skip || price == null) {
         await this.prisma.aiSignal.update({ where: { id: s.id }, data: { status: 'skipped', note: skip } });
         continue;
       }
@@ -224,10 +196,10 @@ export class AiDailyJob {
           signalId: s.id,
           symbol: s.symbol,
           shares,
+          initialShares: shares,
           entryDate: toDate(next.date),
           entryPrice: price,
-          stopPrice: s.stopPrice!,
-          targetPrice: s.targetPrice,
+          stopPrice: stop!,
           status: 'open',
         },
       });
@@ -235,17 +207,17 @@ export class AiDailyJob {
         this.prisma.aiAccount.update({ where: { id: account.id }, data: { cash: { decrement: shares * unit } } }),
         this.prisma.aiSignal.update({
           where: { id: s.id },
-          data: { status: 'filled', positionId: position.id, note: `${next.date} ${price === next.open ? '시가' : '조건 가격'} ${usd(price)}에 ${shares}주 체결` },
+          data: { status: 'filled', positionId: position.id, note: `${next.date} ${price === next.open ? '시가' : '조건 가격'} ${fmt(price)}에 ${shares}주 체결` },
         }),
       ]);
     }
   }
 
   /**
-   * 보유 포지션에 아직 처리하지 않은 봉(마지막 처리일 다음부터)을 하나씩 적용한다.
-   * 새로 체결된 포지션은 체결일 봉부터. 같은 봉을 두 번 적용하지 않아 v2의 본전 보호 상태가 유지된다.
+   * 보유 포지션에 아직 처리하지 않은 봉(마지막 처리일 다음부터)을 하나씩 적용한다. 새로 체결된 포지션은 체결일 봉부터.
+   * 같은 봉을 두 번 적용하지 않아 원칙형의 본전·추적 손절·일부 익절 상태가 유지된다.
    */
-  private async manage(account: AiAccount, px: AiMarketRules) {
+  private async manage(account: AiAccount, px: AiMarketRules, conditionOn: Map<string, Condition>) {
     const positions = await this.prisma.aiPosition.findMany({ where: { accountId: account.id, status: 'open' } });
     const processed = account.lastProcessedDate ? day(account.lastProcessedDate) : '';
     for (const p of positions) {
@@ -255,59 +227,74 @@ export class AiDailyJob {
       let stop = p.stopPrice;
       let breakeven = p.breakeven;
       let pending = p.pendingExit;
+      let shares = p.shares;
+      let partialPnl = p.partialPnl;
+      const partials = (p.partials as { date: string; shares: number; price: number; reason: string }[] | null) ?? [];
+      let cashIn = 0;
+      let exit: { date: string; price: number; reason: string } | null = null;
 
       for (let i = entryIdx; i < bars.length; i++) {
         const bar = bars[i];
         // 이미 처리한 봉은 건너뛴다. 새로 체결된 포지션의 체결일은 늘 마지막 처리일 뒤라 여기서 걸리지 않는다
         if (bar.date <= processed) continue;
-        const closes = bars.slice(0, i + 1).map((b) => b.close);
-        const barsHeld = i - entryIdx;
         // 체결일에는 전날 정한 대기 청산이 있을 수 없다
         const pend = i === entryIdx ? null : pending;
 
-        const step =
-          account.ruleVersion === 'v2'
-            ? stepPositionV2(
-                // 본전 보호 전에는 손절가가 처음 정한 값 그대로라 1R 계산에 그대로 쓴다 (보호 뒤에는 1R을 보지 않는다)
-                { entryPrice: p.entryPrice, stopPrice: stop, initialStop: stop, breakeven, pendingExit: pend },
-                bar,
-                { ma50: sma(closes, 50), ema21: ema(closes, RULES_V2.emaPeriod) },
-                barsHeld,
-              )
-            : stepPosition(
-                { entryPrice: p.entryPrice, stopPrice: stop, targetPrice: p.targetPrice ?? Number.POSITIVE_INFINITY, pendingExit: pend },
-                bar,
-                sma(closes, 50),
-                barsHeld,
-              );
-
-        if (step.kind === 'exit') {
-          // 손익은 비용을 뺀 값 (한국: 수수료 양쪽, 매도 거래세)
-          const proceeds = step.price * p.shares * (1 - px.sellCost);
-          const pnl = proceeds - p.entryPrice * p.shares * (1 + px.buyCost);
-          await this.prisma.$transaction([
-            this.prisma.aiPosition.update({
-              where: { id: p.id },
-              data: { status: 'closed', exitDate: toDate(bar.date), exitPrice: step.price, exitReason: step.reason, pnl, pendingExit: null, stopPrice: stop, breakeven },
-            }),
-            this.prisma.aiAccount.update({ where: { id: account.id }, data: { cash: { increment: proceeds } } }),
-          ]);
-          pending = null;
-          break;
-        }
-        if (step.kind === 'breakeven') {
+        if (account.ruleVersion === 'v2') {
+          const peak = Math.max(p.entryPrice, ...bars.slice(entryIdx, i).map((b) => b.high));
+          const step = stepPrincipled(
+            { entryPrice: p.entryPrice, stopPrice: stop, breakeven, pendingExit: pend, peak, initialShares: p.initialShares ?? p.shares, shares, partialsDone: partials.map((x) => x.reason) },
+            bar,
+            conditionOn.get(bar.date) ?? null,
+          );
+          if (step.kind === 'exit') {
+            exit = { date: bar.date, price: step.price, reason: step.reason };
+            break;
+          }
+          for (const sale of step.partials) {
+            const r = this.sell(sale, p.entryPrice, px);
+            shares -= sale.shares;
+            partialPnl += r.pnl;
+            cashIn += r.proceeds;
+            partials.push({ date: bar.date, ...sale });
+          }
           stop = step.stop;
-          breakeven = true;
-          pending = null;
-          continue;
+          breakeven = step.breakeven;
+          pending = step.pending;
+        } else {
+          const step = stepChallenger({ entryPrice: p.entryPrice, stopPrice: stop, pendingExit: pend }, bar, bars[i - 1]?.close ?? p.entryPrice, i - entryIdx + 1);
+          if (step.kind === 'exit') {
+            exit = { date: bar.date, price: step.price, reason: step.reason };
+            break;
+          }
+          pending = step.kind === 'pending' ? step.reason : null;
         }
-        pending = step.kind === 'pending' ? step.reason : null;
       }
-      await this.prisma.aiPosition.updateMany({
-        where: { id: p.id, status: 'open' },
-        data: { pendingExit: pending, stopPrice: stop, breakeven },
-      });
+
+      const state = { stopPrice: stop, breakeven, shares, partialPnl, partials: partials as unknown as Prisma.InputJsonValue };
+      if (exit) {
+        // 손익은 비용을 뺀 값 (한국: 수수료 양쪽, 매도 거래세). 일부 익절 손익을 더한다
+        const r = this.sell({ shares, price: exit.price }, p.entryPrice, px);
+        await this.prisma.$transaction([
+          this.prisma.aiPosition.update({
+            where: { id: p.id },
+            data: { ...state, status: 'closed', exitDate: toDate(exit.date), exitPrice: exit.price, exitReason: exit.reason, pnl: partialPnl + r.pnl, pendingExit: null },
+          }),
+          this.prisma.aiAccount.update({ where: { id: account.id }, data: { cash: { increment: cashIn + r.proceeds } } }),
+        ]);
+      } else {
+        await this.prisma.$transaction([
+          this.prisma.aiPosition.update({ where: { id: p.id }, data: { ...state, pendingExit: pending } }),
+          this.prisma.aiAccount.update({ where: { id: account.id }, data: { cash: { increment: cashIn } } }),
+        ]);
+      }
     }
+  }
+
+  /** 판 돈과 손익 (비용 뺀 값) */
+  private sell(sale: Pick<PartialSale, 'shares' | 'price'>, entry: number, px: AiMarketRules) {
+    const proceeds = sale.price * sale.shares * (1 - px.sellCost);
+    return { proceeds, pnl: proceeds - entry * sale.shares * (1 + px.buyCost) };
   }
 
   /** 마지막 종가 기준 AI 계좌 가치. 처리한 날짜도 여기서 앞으로 민다 */
@@ -330,58 +317,50 @@ export class AiDailyJob {
     await this.prisma.aiAccount.update({ where: { id: accountId }, data: { lastProcessedDate: toDate(date) } });
   }
 
-  /** 스캐너로 셋업을 찾고(한 번), 계좌마다 자기 규칙으로 판단한다 */
+  /**
+   * 후보 고르기 (docs/ai-duel.md 후보).
+   * 1단계: 시장 전체 종가 → 추세 템플릿을 거의 통과한 종목(상대 강도 순)과 오늘 크게 오른 종목(거래대금 순)
+   * 2단계: 그 종목만 2년 일봉 → 추세 쪽은 vcp-screener, 버스트 쪽은 모멘텀 버스트 스킬 → 계좌마다 자기 규칙으로 판단
+   */
   private async scan(runId: string, accounts: AiAccount[], condition: Condition | null, ceiling: number | null, px: AiMarketRules) {
-    const hits = px.market === 'kr' ? await this.krHits(runId) : await this.usHits(runId);
+    const date = await this.lastSession(px);
+    if (!date) throw new Error('장 날짜를 모름 (비교 지수 일봉 없음)');
+    const series = px.market === 'kr' ? await this.krSeries(date) : await this.usSeries(runId);
+    const stage2 = pickStage2(series, px.market === 'us');
+    const watch = await this.prisma.watchItem.findMany({ where: { info: { market: px.market } }, select: { symbol: true } });
+    const all = [...new Set([...stage2.trend, ...stage2.burst, ...watch.map((w) => w.symbol)])];
+    this.logger.log(`1단계 ${series.length}종목 → 추세 ${stage2.trend.length}, 버스트 ${stage2.burst.length}`);
+    await this.refreshBars(px, all);
 
-    // 추세 추종 셋업(매수 후보)을 먼저, 남는 자리는 거래대금 큰 순으로 채운다.
-    // 거래대금만 보면 폭락장에는 대형주 과매도만 남고 돌파 셋업이 잘린다
-    const tradedValue = (h: ScanHit) => h.value_krw ?? h.price * (h.volume ?? 0);
-    const isTrend = (h: ScanHit) => h.setups.some((x) => TREND_SETUPS.has(x));
-    const ranked = hits
-      .sort((a, b) => Number(isTrend(b)) - Number(isTrend(a)) || tradedValue(b) - tradedValue(a))
-      .slice(0, MAX_CANDIDATES);
-    await this.refreshBars(px, ranked.map((h) => h.symbol));
-    const vcp = await this.vcp(runId, ranked.map((h) => h.symbol), px);
+    const v1 = accounts.filter((a) => a.ruleVersion === 'v1');
+    const v2 = accounts.filter((a) => a.ruleVersion === 'v2');
+    // 원칙형: 관심 종목도 같이 돌린다 (홈·종목 화면의 "지금 사도 되는 자리인가")
+    const vcp = v2.length || watch.length ? await this.vcp(runId, [...stage2.trend, ...watch.map((w) => w.symbol)], px) : new Map<string, VcpInfo>();
+    const trend = stage2.trend.map((s) => [s, vcp.get(s)] as const).filter((x): x is readonly [string, VcpInfo] => !!x[1]);
+    const bursts = v1.length ? (await this.burst(runId, stage2.burst, date, condition, px)).filter((b) => b.date === date) : [];
 
-    const candidates: Candidate[] = [];
-    // 실적 일정은 FMP(미국)뿐이다. 한국은 모름(막지 않음)
-    const earnings =
-      px.market === 'us'
-        ? await this.prisma.calendarEvent.findMany({
-            where: { type: 'earnings', symbol: { in: ranked.map((h) => h.symbol) }, date: { gte: new Date(Date.now() - DAY_MS) } },
-            orderBy: { date: 'asc' },
-          })
-        : [];
-    for (const hit of ranked) {
-      const bars = await this.bars(hit.symbol);
-      if (bars.length < 30 || bars.at(-1)!.date !== hit.close_date) continue;
-      const next = earnings.find((e) => e.symbol === hit.symbol);
-      const daysToEarnings = next ? Math.round((next.date.getTime() - toDate(hit.close_date).getTime()) / DAY_MS) : null;
-      // 유효한 VCP가 돌파 직전·돌파 중이면 셋업에 더한다 (조건부 매수가는 피벗)
-      const v = vcp.get(hit.symbol) ?? null;
-      if (vcpActive(v) && !hit.setups.includes('vcp')) hit.setups = ['vcp', ...hit.setups];
-      candidates.push({ hit, bars, daysToEarnings, vcp: v });
+    for (const a of v1) {
+      const evals = bursts
+        .map((b) => ({ symbol: b.symbol, e: evaluateChallenger(b, condition, ceiling, px), score: b.score, rejected: b.rejects.length > 0 }))
+        .filter((x) => x.e.verdict === 'buy' || (!x.rejected && x.score >= CHALLENGER.watchScore))
+        .sort((x, y) => y.score - x.score);
+      await this.judge(a, evals, date, ceiling);
     }
-    // 상대 강도는 종목과 같은 날까지로 잰다 (한국 비교 지수는 야후라 하루 앞설 수 있다)
-    const until = await this.lastSession(px);
-    const benchmark = (await this.bars(px.benchmark)).filter((b) => !until || b.date <= until);
-
-    for (const account of accounts) await this.judge(account, candidates, benchmark, condition, ceiling, px);
-    return candidates.length;
+    for (const a of v2) {
+      // 추세 템플릿도 못 넘은 종목은 관찰로도 남기지 않는다 (관찰 목록이 의미 없어진다)
+      const evals = trend
+        .map(([symbol, v]) => ({ symbol, e: evaluatePrincipled(v, condition, px), score: v.score, template: v.template?.passed === true }))
+        .filter((x): x is { symbol: string; e: BuyEvaluation; score: number; template: boolean } => x.e != null && (x.e.verdict !== 'watch' || x.template))
+        .sort((x, y) => y.score - x.score);
+      await this.judge(a, evals, date, ceiling);
+    }
+    return { trend: trend.length, burst: bursts.length };
   }
 
-  /** 한국: trader-kr-scanner가 KRX 전 종목 일봉으로 셋업을 찾는다 (보통주·거래 가능만, 토스 확인) */
-  private async krHits(runId: string): Promise<ScanHit[]> {
-    const result = await this.skills.run(runId, 'trader-kr-scanner');
-    if (result.status !== 'success') throw new Error(result.error ?? '한국 스캐너 실패');
-    return ((result.json as { hits?: ScanHit[] })?.hits ?? []).filter((h) => h.setups?.length);
-  }
-
-  /** 미국: trader-scanner에 보통주 목록(ETN 등 제외)을 넘긴다 */
-  private async usHits(runId: string): Promise<ScanHit[]> {
+  /** 미국 1단계: us-closes(trader-scanner 야후 spark)로 보통주 전체 1년 종가 */
+  private async usSeries(runId: string): Promise<CloseSeries[]> {
     const symbols = await this.prisma.symbol.findMany({ where: { type: 'stock' }, select: { symbol: true, nameEn: true } });
-    const dir = join(repoRoot(), 'reports', runId, 'trader-scanner');
+    const dir = join(repoRoot(), 'reports', runId, 'us-closes');
     await mkdir(dir, { recursive: true });
     await writeFile(
       join(dir, 'universe.txt'),
@@ -390,33 +369,61 @@ export class AiDailyJob {
         .map((s) => `${s.symbol}|${s.nameEn}`)
         .join('\n') + '\n',
     );
-    const result = await this.skills.run(runId, 'trader-scanner');
-    if (result.status !== 'success') throw new Error(result.error ?? '스캐너 실패');
-    return ((result.json as { hits?: ScanHit[] })?.hits ?? []).filter((h) => h.setups?.length);
+    const result = await this.skills.run(runId, 'us-closes');
+    if (result.status !== 'success') throw new Error(result.error ?? '미국 종가 받기 실패');
+    // 종가 파일은 크다 (수천 종목 × 1년, 가격 자료일 뿐 분석 결과가 아니다). skill_outputs에는 요약(summary.json)만 남는다
+    const doc = JSON.parse(await readFile(join(dir, 'closes.json'), 'utf8')) as {
+      as_of: string | null;
+      symbols: Record<string, { dates: string[]; closes: number[]; price: number; volume: number }>;
+    };
+    return Object.entries(doc.symbols)
+      .filter(([, v]) => v.dates.at(-1) === doc.as_of)
+      .map(([symbol, v]) => ({ symbol, closes: v.closes, value: v.price * v.volume }));
+  }
+
+  /** 한국 1단계: kr_daily 전 종목 (네트워크 없음) */
+  private async krSeries(date: string): Promise<CloseSeries[]> {
+    const since = new Date(Date.now() - KR_LOOKBACK_DAYS * DAY_MS);
+    // 종목마다 날짜순 배열 하나씩 (행 수십만 개를 객체로 받지 않으려고 DB에서 묶는다)
+    const series = await this.prisma.$queryRaw<KrSeries[]>`
+      select symbol, max(name) as name,
+        array_agg(to_char(date, 'YYYY-MM-DD') order by date) as dates,
+        array_agg(open order by date) as open, array_agg(high order by date) as high,
+        array_agg(low order by date) as low, array_agg(close order by date) as close,
+        array_agg(change order by date) as change, array_agg(volume order by date) as volume,
+        array_agg(value order by date) as value, array_agg("marketCap" order by date) as "marketCap"
+      from kr_daily where date >= ${since}
+      group by symbol`;
+    return krCloseSeries(series, date);
+  }
+
+  /** 2단계 일봉 파일 (스킬 실행기 입력). 비교 지수는 실행기가 "SPY" 자리에서 읽는다 */
+  private async writeBars(runId: string, skillId: string, symbols: string[], extra: Record<string, unknown> = {}) {
+    const bars: Record<string, Bar[]> = {};
+    for (const symbol of new Set(symbols)) {
+      const b = await this.bars(symbol);
+      if (b.length) bars[symbol] = b;
+    }
+    const dir = join(repoRoot(), 'reports', runId, skillId);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'bars.json'), JSON.stringify({ ...extra, bars }));
+    return bars;
   }
 
   /**
-   * vcp-screener를 후보 + 관심 종목에 돌린다 (scripts/skills/vcp_local.py, FMP 대신 우리 일봉).
-   * 실패하면 VCP 없이 계속한다 (절대 규칙 4). 원본은 SkillRunner가 skill_outputs에 남긴다
+   * vcp-screener (scripts/skills/vcp_local.py, FMP 대신 우리 일봉). 추세 템플릿 7개도 여기서 판정한다.
+   * 실패하면 원칙형은 그날 후보 없이 지나간다 (절대 규칙 4). 원본은 SkillRunner가 skill_outputs에 남긴다
    */
   private async vcp(runId: string, symbols: string[], px: AiMarketRules): Promise<Map<string, VcpInfo>> {
     try {
-      const watch = await this.prisma.watchItem.findMany({ where: { info: { market: px.market } }, select: { symbol: true } });
-      const bars: Record<string, Bar[]> = {};
-      for (const symbol of new Set([...symbols, ...watch.map((w) => w.symbol)])) {
-        const b = await this.bars(symbol);
-        if (b.length) bars[symbol] = b;
-      }
-      // 실행기는 상대 강도 비교 지수를 "SPY" 자리에서 읽는다. 한국은 코스피 200(KODEX 200)을 그 자리에 둔다
       const benchmark = await this.bars(px.benchmark);
+      const bars = await this.writeBars(runId, 'vcp-screener', symbols);
       if (benchmark.length) bars.SPY = benchmark;
-      const dir = join(repoRoot(), 'reports', runId, 'vcp-screener');
-      await mkdir(dir, { recursive: true });
-      await writeFile(join(dir, 'bars.json'), JSON.stringify({ bars }));
+      await writeFile(join(repoRoot(), 'reports', runId, 'vcp-screener', 'bars.json'), JSON.stringify({ bars }));
       const result = await this.skills.run(runId, 'vcp-screener');
       if (result.status !== 'success') throw new Error(result.error ?? 'VCP 스크리너 실패');
       const map = adaptVcp(result.json);
-      this.logger.log(`VCP ${map.size}종목, 셋업으로 쓸 수 있는 것 ${[...map.values()].filter(vcpActive).length}개`);
+      this.logger.log(`VCP ${map.size}종목, 유효 ${[...map.values()].filter((v) => v.valid).length}개`);
       return map;
     } catch (err) {
       this.logger.warn(`VCP 건너뜀: ${String(err).slice(0, 200)}`);
@@ -424,96 +431,92 @@ export class AiDailyJob {
     }
   }
 
-  /** 한 계좌의 규칙으로 후보를 판단하고, 매수면 수량까지 계획한다 */
-  private async judge(
-    account: AiAccount,
-    candidates: Candidate[],
-    spy: Bar[],
-    condition: Condition | null,
-    ceiling: number | null,
-    px: AiMarketRules,
-  ) {
+  /** 모멘텀 버스트 (scripts/skills/burst_local.py). 시장 관문은 그날 날씨. 실패하면 도전형은 그날 후보 없이 지나간다 */
+  private async burst(runId: string, symbols: string[], date: string, condition: Condition | null, px: AiMarketRules): Promise<BurstInfo[]> {
+    if (!symbols.length) return [];
+    try {
+      await this.writeBars(runId, 'momentum-burst', symbols, { as_of: date });
+      const result = await this.skills.run(runId, 'momentum-burst', {}, ['--market', px.market, '--market-gate', marketGate(condition)]);
+      if (result.status !== 'success') throw new Error(result.error ?? '모멘텀 버스트 실패');
+      const list = adaptBurst(result.json);
+      this.logger.log(`버스트 ${list.length}종목, ${CHALLENGER.minScore}점 이상 ${list.filter((b) => b.score >= CHALLENGER.minScore && !b.rejects.length).length}개`);
+      return list;
+    } catch (err) {
+      this.logger.warn(`버스트 건너뜀: ${String(err).slice(0, 200)}`);
+      return [];
+    }
+  }
+
+  /**
+   * 한 계좌의 판단을 신호로 남기고, 매수면 수량까지 계획한다 (다음 거래일 하루만 유효).
+   * 수량: 도전형 위험 1%·종목당 10%·열린 위험 8%, 원칙형 위험 0.5% × 등급·종목당 10%·열린 위험 6%. 둘 다 현금과 비중 상한 안에서.
+   */
+  private async judge(account: AiAccount, evals: { symbol: string; e: BuyEvaluation; score: number }[], date: string, ceiling: number | null) {
     const v2 = account.ruleVersion === 'v2';
     const fresh = await this.prisma.aiAccount.findUniqueOrThrow({ where: { id: account.id } });
     const latestEquity = await this.prisma.aiEquity.findFirst({ where: { accountId: account.id }, orderBy: { date: 'desc' } });
     const equity = latestEquity?.equity ?? fresh.cash;
-    let invested = latestEquity?.positionsValue ?? 0;
     const [openPositions, pendingOrders] = await Promise.all([
-      this.prisma.aiPosition.findMany({ where: { accountId: account.id, status: 'open' }, select: { symbol: true } }),
+      this.prisma.aiPosition.findMany({ where: { accountId: account.id, status: 'open' } }),
       this.prisma.aiSignal.findMany({ where: { accountId: account.id, status: 'planned' } }),
     ]);
-    // 아직 체결 안 된 조건부 주문도 현금과 자리를 잡아 둔다
-    const reserved = pendingOrders.reduce((sum, o) => sum + (o.shares ?? 0) * (o.triggerPrice ?? o.closePrice), 0);
+    // 아직 체결 안 된 계획도 현금·비중·위험을 잡아 둔다
+    const reserved = pendingOrders.reduce((sum, o) => sum + (o.shares ?? 0) * (o.limitPrice ?? o.triggerPrice ?? o.closePrice), 0);
     let cash = Math.max(0, fresh.cash - reserved);
-    invested += reserved;
-    let openCount = openPositions.length + pendingOrders.length;
+    let invested = (latestEquity?.positionsValue ?? 0) + reserved;
+    // 열린 위험: 손절가까지 잃을 수 있는 돈 (본전 위로 올린 포지션은 0)
+    let heat =
+      (openPositions.reduce((sum, p) => sum + p.shares * Math.max(0, p.entryPrice - p.stopPrice), 0) +
+        pendingOrders.reduce((sum, o) => sum + (o.riskAmount ?? 0), 0)) /
+      equity;
     const busy = new Set([...openPositions, ...pendingOrders].map((x) => x.symbol));
-    const recent = await this.prisma.aiPosition.findMany({
-      where: { accountId: account.id, status: 'closed' },
-      orderBy: { exitDate: 'desc' },
-      take: RULES_V2.lossStreak,
-      select: { exitReason: true },
-    });
-    const riskPct = v2 ? riskPctV2(recent.map((r) => r.exitReason ?? '')) : RULES.riskPct;
-    const maxNew = v2 ? RULES_V2.maxNewPerDay : RULES.maxNewPerDay;
-    let newBuys = 0;
 
-    for (const { hit, bars, daysToEarnings, vcp } of candidates) {
-      const e = v2
-        ? evaluateBuyV2({ setups: hit.setups, rsi: hit.rsi ?? null, bars, benchmark: spy, condition, daysToEarnings, vcp, prices: px })
-        : evaluateBuy({ setups: hit.setups, rsi: hit.rsi ?? null, bars, condition, vcp, prices: px });
-
+    for (const { symbol, e, score } of evals) {
       let status: string = e.verdict === 'buy' ? 'planned' : e.verdict === 'hold' ? 'held' : 'watch';
       let shares: number | null = null;
+      let riskAmount: number | null = null;
       let note: string | null = null;
-      if (e.verdict === 'buy' && e.stopPrice != null) {
-        // 수량은 조건부 매수가 기준. 권장 비중 상한 안에서만 산다
-        const entry = e.triggerPrice;
+      if (e.verdict === 'buy') {
+        const entry = e.limitPrice ?? e.triggerPrice;
         const room = ceiling != null ? Math.max(0, (equity * ceiling) / 100 - invested) : equity;
         const sized = v2
-          ? sizePositionV2({ equity, cash, entry, stop: e.stopPrice, riskPct })
-          : sizePosition({ equity, cash, entry, stop: e.stopPrice });
-        shares = Math.min(sized, Math.floor(room / entry));
-        if (busy.has(hit.symbol)) {
+          ? Math.min(sizePrincipled({ equity, worst: entry, stop: e.stopPrice, score, heatUsedPct: heat * 100 }).shares, Math.floor(cash / entry), Math.floor(room / entry))
+          : sizeChallenger({ equity, cash, entry, stop: e.stopPrice, room, heatUsed: heat });
+        if (busy.has(symbol)) {
           status = 'skipped';
-          note = '이미 보유 중이거나 조건부 주문이 걸려 있음';
-          shares = null;
-        } else if (newBuys >= maxNew) {
+          note = '이미 보유 중이거나 매수 계획이 걸려 있음';
+        } else if (sized <= 0) {
           status = 'skipped';
-          note = `하루 ${maxNew}종목까지만 삽니다`;
-        } else if (v2 && openCount >= RULES_V2.maxPositions) {
-          status = 'skipped';
-          note = `보유 ${RULES_V2.maxPositions}종목이 꽉 차서 사지 않음`;
-        } else if (shares <= 0) {
-          status = 'skipped';
-          note = '권장 비중 상한 또는 현금 때문에 살 수량이 없음';
+          note = `열린 위험 한도(${v2 ? PLANNER.maxHeatPct : CHALLENGER.maxHeatPct * 100}%), 비중 상한 또는 현금 때문에 살 수량이 없음`;
         } else {
-          newBuys++;
-          openCount++;
+          shares = sized;
+          riskAmount = shares * (entry - e.stopPrice);
           cash -= shares * entry;
           invested += shares * entry;
-          busy.add(hit.symbol);
-          if (v2 && riskPct < RULES_V2.riskPct) note = `최근 ${RULES_V2.lossStreak}번 연속 손절이라 위험을 ${riskPct * 100}%로 줄임`;
+          heat += riskAmount / equity;
+          busy.add(symbol);
         }
       }
 
       await this.prisma.aiSignal.upsert({
-        where: { accountId_date_symbol_side: { accountId: account.id, date: toDate(hit.close_date), symbol: hit.symbol, side: 'buy' } },
+        where: { accountId_date_symbol_side: { accountId: account.id, date: toDate(date), symbol, side: 'buy' } },
         create: {
           accountId: account.id,
-          date: toDate(hit.close_date),
-          symbol: hit.symbol,
+          date: toDate(date),
+          symbol,
           side: 'buy',
-          setups: hit.setups,
+          setups: e.setups,
           verdict: e.verdict,
           status,
           checks: e.checks as unknown as Prisma.InputJsonValue,
           closePrice: e.closePrice,
           triggerPrice: e.triggerPrice,
+          limitPrice: e.limitPrice,
+          score,
           stopPrice: e.stopPrice,
-          targetPrice: e.targetPrice,
+          targetPrice: null,
           shares,
-          riskAmount: shares && e.stopPrice != null ? shares * (e.triggerPrice - e.stopPrice) : null,
+          riskAmount,
           reasonKo: e.reasonKo,
           exitPlanKo: e.exitPlanKo,
           note,
@@ -524,8 +527,8 @@ export class AiDailyJob {
   }
 
   /**
-   * 내 보유 종목을 그 계좌의 규칙으로 본다. 팔 자리면 매도 신호를 남긴다 (선택은 사용자).
-   * v2는 손절가가 없으면 평단가 −8%를 손절가로 본다 (오닐 원칙).
+   * 내 보유 종목을 원칙형 규칙으로 본다. 종가가 손절가 이하면 매도 신호를 남긴다 (선택은 사용자).
+   * 손절가를 정하지 않았으면 평단 −8%를 손절가로 본다 (오닐 7~8% 손절).
    */
   private async myHoldingSignals(account: AiAccount, px: AiMarketRules) {
     const holdings = await this.prisma.holding.findMany({ where: { info: { market: px.market } } });
@@ -533,9 +536,8 @@ export class AiDailyJob {
       const bars = await this.bars(h.symbol);
       const last = bars.at(-1);
       if (!last) continue;
-      // 손절가를 정하지 않았으면 v2는 평단 −8%를 손절가로 본다 (호가에 맞춰 내림)
-      const defaultStop = h.stopPrice == null && account.ruleVersion === 'v2';
-      const stop = h.stopPrice ?? (defaultStop ? px.floor(h.avgCost * (1 - RULES_V2.maxLossPct)) : null);
+      const defaultStop = h.stopPrice == null;
+      const stop = h.stopPrice ?? px.floor(h.avgCost * (1 - CANSLIM.holdingStopPct));
       const sell = evaluateHolding({ bars, stopPrice: stop, stopNote: defaultStop ? '정한 손절가가 없어 평단의 −8%' : undefined, prices: px });
       if (!sell) continue;
       const { detail } = sell;
@@ -556,6 +558,7 @@ export class AiDailyJob {
           status: 'done',
           checks: [{ key: sell.reason, label: EXIT_LABEL[sell.reason], pass: false, detail }] as Prisma.InputJsonValue,
           closePrice: last.close,
+          stopPrice: stop,
           reasonKo,
           note: sell.days <= 1 ? '내 보유 종목' : `내 보유 종목, ${sell.days}거래일째`,
         },

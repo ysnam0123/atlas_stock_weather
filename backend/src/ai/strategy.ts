@@ -1,11 +1,12 @@
-// AI 모의 계좌의 매매 규칙 "추세 추종 스윙 v1". 전부 결정론적 계산이다 (절대 규칙 2).
-// 스캐너(trader-scanner)가 찾은 셋업 → 이 규칙이 판단·계획 → ai_daily가 조건부 매수로 모의 체결.
-// 규칙을 바꾸면 docs/ai-duel.md와 화면 문구도 같이 바꾼다. 시장별 차이(호가·표기·비용)는 markets.ts가 넘긴다.
+// AI 모의 계좌 공통 타입·계산과 규칙 v1 "도전형" (docs/ai-duel.md, 2026-12-04 사용자 결정으로 개편).
+// 도전형은 스톡비 모멘텀 버스트(stockbee-momentum-burst-screener)다. 3~5일 짧게 들고, 날씨가 흐려도 산다(크기만 줄인다).
+// 숫자는 전부 스킬 문서에서 가져온다. 종목 점수는 스킬 스크립트(scripts/skills/burst_local.py)가 매기고, 여기서는 그 결과로
+// 사고·팔고·수량을 정한다. 전부 결정론적 계산이다 (절대 규칙 2). 시장별 차이(호가·표기·비용)는 markets.ts가 넘긴다.
 
 import { type AiMarketRules, US_AI } from './markets.js';
 
 export interface Bar {
-  date: string; // 뉴욕 장 날짜
+  date: string; // 장 날짜 (미국은 뉴욕, 한국은 한국)
   open: number;
   high: number;
   low: number;
@@ -14,46 +15,6 @@ export interface Bar {
 }
 
 export type Condition = 'clear' | 'cloudy' | 'rain';
-
-export const RULES = {
-  /** 한 종목에서 손절되면 계좌의 1%를 잃도록 수량을 정한다 (position-sizer 고정 비율 방식) */
-  riskPct: 0.01,
-  /** 한 종목에 계좌의 20%까지만 */
-  maxPositionPct: 0.2,
-  /** 하루 새로 사는 종목 수 */
-  maxNewPerDay: 3,
-  atrPeriod: 14,
-  /** 손절가 = 신호 종가 − ATR × 2 */
-  atrMult: 2,
-  /** 목표가 = 조건부 매수가 + 위험폭 × 2 (손익비 2) */
-  rewardRisk: 2,
-  /** 거래량이 50일 평균의 이 배수 이상이면 돌파 확인 */
-  volumeMult: 1.2,
-  /** RSI가 이 이상이면 과열로 본다 */
-  rsiMax: 75,
-  /** 이 거래일 안에 +1R을 못 넘으면 정리 */
-  timeStopDays: 20,
-} as const;
-
-/** 추세 추종에 쓰는 셋업. 나머지(과매도 등)는 역추세라 관찰만 한다 */
-const STRONG_SETUPS = new Set(['breakout_20d', 'bull_flag', 'vcp']);
-
-export const SETUP_LABEL: Record<string, string> = {
-  vcp: 'VCP (변동성 수축 뒤 피벗 돌파 대기)',
-  breakout_20d: '20일 종가 신고가 돌파',
-  bull_flag: '깃발형 (급등 뒤 좁은 횡보)',
-  reclaim_ma20: '20일선 회복',
-  oversold: '과매도 (RSI 30 미만)',
-  oversold_bounce: '과매도 반등',
-};
-
-export const EXIT_LABEL: Record<string, string> = {
-  stop: '손절가 도달',
-  target: '목표가 도달',
-  ma50: '종가 50일선 이탈',
-  time: '시간 손절 (+1R 미달)',
-  ema21: '종가 21일 지수이동평균 이탈',
-};
 
 export interface Check {
   key: string;
@@ -65,7 +26,7 @@ export interface Check {
 export const sma = (values: number[], n: number): number | null =>
   values.length < n ? null : values.slice(-n).reduce((a, b) => a + b, 0) / n;
 
-export function atr(bars: Bar[], period: number = RULES.atrPeriod): number | null {
+export function atr(bars: Bar[], period = 14): number | null {
   if (bars.length < period + 1) return null;
   const recent = bars.slice(-(period + 1));
   let sum = 0;
@@ -77,17 +38,49 @@ export function atr(bars: Bar[], period: number = RULES.atrPeriod): number | nul
   return sum / period;
 }
 
+/** 신호에 붙는 셋업 이름. 도전형은 스킬 트리거, 원칙형은 vcp */
+export const SETUP_LABEL: Record<string, string> = {
+  '4pct_breakout': '+4% 돌파 (거래량 증가)',
+  dollar_breakout: '하루 $0.90 이상 상승',
+  range_expansion: '최근 3일보다 넓은 하루 범위',
+  vcp: 'VCP (변동성 수축 뒤 피벗 돌파 대기)',
+};
+
+export const EXIT_LABEL: Record<string, string> = {
+  stop: '손절가 도달',
+  burst_profit: '하루 +10% 급등, 이익 지키기',
+  no_follow: '3거래일째 산 값 아래, 이어지는 힘 없음',
+  time: '5거래일 보유 끝',
+  trail: '고점에서 10% 내려옴 (추적 손절)',
+  breakeven: '본전 손절',
+  market: '시장 비 (조정 들어감)',
+  partial_20: '+20% 일부 익절',
+  partial_50: '+50% 일부 익절',
+};
+
+/** "2026-10-13" → "10월 13일" */
+export const monthDay = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
+
+const CONDITION_KO: Record<Condition, string> = { clear: '맑음', cloudy: '흐림', rain: '비' };
+
+/** 매수 판단 한 건. 두 규칙이 같은 모양으로 낸다 (ai_signals 한 줄) */
+export interface BuyEvaluation {
+  verdict: 'buy' | 'hold' | 'watch';
+  checks: Check[];
+  setups: string[];
+  closePrice: number;
+  /** 도전형: 신호 종가(다음 날 시가에 산다, 수량 계산 기준). 원칙형: 조건부 매수가 */
+  triggerPrice: number;
+  /** 원칙형: 이 가격보다 높게는 사지 않는다 */
+  limitPrice: number | null;
+  stopPrice: number;
+  targetPrice: null;
+  reasonKo: string;
+  exitPlanKo: string;
+}
 
 /**
- * 조건부 매수 (가격이 오르면 사는 주문, buy stop). 신호 날 고가를 1센트 넘으면 산다.
- * 다음 날 더 오르는 것을 확인하고 사는 방식이라, 돌파 직후 바로 꺾이는 종목은 사지 않게 된다.
- * 이 거래일 안에 넘지 않으면 주문을 취소한다.
- */
-export const ENTRY = { offset: 0.01, validDays: 3 } as const;
-
-/**
- * vcp-screener가 찾은 변동성 수축 패턴 (scripts/skills/vcp_local.py).
- * 유효한 VCP가 돌파 직전·돌파 중이면 셋업 "vcp"가 되고, 조건부 매수가는 고가 대신 피벗이다.
+ * vcp-screener가 찾은 변동성 수축 패턴 (scripts/skills/vcp_local.py). 원칙형이 쓴다
  */
 export interface VcpInfo {
   valid: boolean;
@@ -96,178 +89,188 @@ export interface VcpInfo {
   rating: string;
   score: number;
   pivot: number;
-  /** 스킬이 계산한 패턴 손절가 (마지막 수축 저점 아래) */
-  stop: number | null;
+  /** 마지막 수축 저점 (breakout-trade-planner 손절 기준) */
+  lastLow: number | null;
   contractions: number;
   /** 종가가 피벗에서 몇 % (음수면 아래) */
   distancePct: number;
+  /** 추세 템플릿 7개 중 통과 개수와 스킬의 통과 판정 */
+  template: { passed: boolean; criteria: number; total: number } | null;
+  /** 상대 강도 순위 추정 (0~100) */
+  rsRank: number | null;
+  close: number;
 }
 
-/** 이 VCP를 셋업으로 쓸 수 있나: 유효하고 돌파 직전이거나 돌파 중 */
-export const vcpActive = (v: VcpInfo | null | undefined): v is VcpInfo =>
-  !!v && v.valid && (v.state === 'Pre-breakout' || v.state === 'Breakout');
+// ---------------------------------------------------------------- 도전형 (v1)
 
-/** 조건부 매수가: 쓸 수 있는 VCP가 있고 종가가 피벗 아래면 피벗 바로 위, 아니면 신호 날 고가 바로 위 (미국 1센트, 한국 1호가) */
-export function triggerPrice(signalBar: Bar, vcp?: VcpInfo | null, px: AiMarketRules = US_AI): number {
-  if (vcpActive(vcp) && vcp.pivot > signalBar.close) return px.above(vcp.pivot);
-  return px.above(signalBar.high);
+/** stockbee-momentum-burst-screener 결과 한 줄 (adapters/burst.adapter.ts) */
+export interface BurstInfo {
+  symbol: string;
+  date: string;
+  state: string;
+  rating: string;
+  score: number;
+  triggers: string[];
+  dayGainPct: number;
+  volumeRatio: number;
+  closeLocationPct: number;
+  baseDays: number;
+  riskPctToStop: number;
+  entry: number;
+  stop: number;
+  failures: string[];
+  rejects: string[];
 }
 
-/** 셋업 설명. VCP는 수축 횟수와 피벗까지 함께 */
-export function setupDetail(setups: string[], vcp?: VcpInfo | null, px: AiMarketRules = US_AI): string {
-  return setups
-    .map((s) =>
-      s === 'vcp' && vcp
-        ? `VCP 수축 ${vcp.contractions}번, 피벗 ${px.fmt(vcp.pivot)}(종가가 ${vcp.distancePct >= 0 ? '+' : ''}${vcp.distancePct.toFixed(1)}%)`
-        : (SETUP_LABEL[s] ?? s),
-    )
-    .join(', ');
-}
+export const CHALLENGER = {
+  /** 스킬 점수 80 이상 = 등급 A·A- (score_to_rating). 스킬이 "바로 볼 Day 1 후보"로 보는 선 */
+  minScore: 80,
+  /** 관찰로 남기는 선 (WATCH_ONLY, 55점) */
+  watchScore: 55,
+  /** position-sizer sizing_methodologies.md: 새 전략은 고정 비율 위험 1%로 시작 */
+  riskPct: 0.01,
+  /** position-sizer CLI 예시의 종목당 상한 10% */
+  maxPositionPct: 0.1,
+  /** position-sizer: 열린 위험 합이 8%를 넘으면 새로 사지 않는다 */
+  maxHeatPct: 0.08,
+  /** entry_exit_rules.md 청산 템플릿: 하루 +10% 이상이면 이익 지키기 */
+  profitDayPct: 0.1,
+  /** "3~5거래일 뒤 다시 본다": 3거래일째 산 값 아래면 실패, 5거래일째에는 정리 */
+  followThroughDay: 3,
+  maxDays: 5,
+} as const;
 
-/** VCP 돌파 직전에는 거래량이 마르는 게 정상이라, 신호 날 거래량 대신 돌파하는 날 거래량을 본다 */
-export const vcpWaitsForVolume = (setups: string[], vcp?: VcpInfo | null) =>
-  setups.includes('vcp') && vcp?.state === 'Pre-breakout';
-
-/** 이 봉에서 조건부 매수가 체결되는 가격. 시가가 이미 위면 시가, 장중에 넘으면 조건 가격, 못 넘으면 null */
-export function fillBuyStop(trigger: number, bar: Bar): number | null {
-  if (bar.open >= trigger) return bar.open;
-  if (bar.high >= trigger) return trigger;
-  return null;
-}
-
-export interface BuyEvaluation {
-  verdict: 'buy' | 'hold' | 'watch';
-  checks: Check[];
-  closePrice: number;
-  /** 조건부 매수가 (신호 날 고가 + 1센트) */
-  triggerPrice: number;
-  stopPrice: number | null;
-  targetPrice: number | null;
-  reasonKo: string;
-  exitPlanKo: string | null;
-}
+/** 시장 날씨 → 스킬의 시장 관문 값 (점수 5·3·0점) */
+export const marketGate = (c: Condition | null): 'allowed' | 'neutral' | 'restrictive' =>
+  c === 'clear' ? 'allowed' : c === 'rain' ? 'restrictive' : 'neutral';
 
 /**
- * 셋업 하나를 판단한다. 종목 조건(셋업·추세·거래량·과열)을 다 통과하면 강한 신호,
- * 그중 시장이 맑을 때만 매수(buy), 맑지 않으면 보류(hold), 종목 조건이 모자라면 관찰(watch).
+ * 도전형 판단: 스킬 점수 80 이상이면 산다. 스킬은 시장이 비(restrictive)면 "직접 검토만"으로 돌리지만,
+ * 도전형은 그 한 가지를 일부러 따르지 않는다 (2026-12-04 사용자 결정). 대신 수량은 비중 상한 안에서만.
+ * 신호 날 종가로 판단하고 다음 날 시가에 산다. 손절은 신호 날 저가.
  */
-export function evaluateBuy(input: {
-  setups: string[];
-  rsi: number | null;
-  bars: Bar[];
-  condition: Condition | null;
-  vcp?: VcpInfo | null;
-  prices?: AiMarketRules;
-}): BuyEvaluation {
-  const { bars, setups, rsi, condition, vcp } = input;
-  const px = input.prices ?? US_AI;
-  const usd = px.fmt;
-  const last = bars[bars.length - 1];
-  const closes = bars.map((b) => b.close);
-  const ma50 = sma(closes, 50);
-  const ma200 = sma(closes, 200);
-  const avgVol50 = sma(bars.slice(0, -1).map((b) => b.volume), 50);
-  const a = atr(bars);
-
-  const strong = setups.filter((s) => STRONG_SETUPS.has(s));
+export function evaluateChallenger(b: BurstInfo, condition: Condition | null, ceiling: number | null, px: AiMarketRules = US_AI): BuyEvaluation {
+  const fmt = px.fmt;
+  const ok = b.rejects.length === 0;
   const checks: Check[] = [
     {
       key: 'market',
-      label: '시장이 맑음',
-      pass: condition === 'clear',
-      detail:
-        condition === 'clear'
-          ? '시장 판정 맑음: 새 매수 허용'
-          : `시장 판정 ${condition === 'rain' ? '비' : condition === 'cloudy' ? '흐림' : '없음'}: 새 매수 쉼`,
+      label: '시장 (크기만 조절)',
+      pass: true,
+      detail: `날씨 ${condition ? CONDITION_KO[condition] : '없음'}${ceiling != null ? `, 주식 비중 ${ceiling}%까지만` : ''}. 도전형은 날씨와 상관없이 삽니다`,
     },
     {
-      key: 'setup',
-      label: '추세 추종 셋업',
-      pass: strong.length > 0,
-      detail: setupDetail(setups, vcp, px),
-    },
-    {
-      key: 'trend',
-      label: '50일선 위',
-      pass: ma50 != null && last.close > ma50,
-      detail: ma50 == null ? '일봉이 50일보다 적어요' : `종가 ${usd(last.close)}, 50일선 ${usd(ma50)}`,
-    },
-    {
-      key: 'longTrend',
-      label: '50일선이 200일선 위',
-      // 200일 이력이 없으면 막지 않는다 (상장 1년 미만)
-      pass: ma50 == null || ma200 == null || ma50 > ma200,
-      detail: ma200 == null || ma50 == null ? '200일 이력 부족, 건너뜀' : `50일선 ${usd(ma50)}, 200일선 ${usd(ma200)}`,
+      key: 'trigger',
+      label: '버스트 트리거',
+      pass: b.triggers.some((t) => t in SETUP_LABEL),
+      detail: b.triggers.length ? `${b.triggers.map((t) => SETUP_LABEL[t] ?? t).join(', ')} (하루 ${b.dayGainPct >= 0 ? '+' : ''}${b.dayGainPct.toFixed(1)}%)` : '트리거 없음',
     },
     {
       key: 'volume',
-      label: '거래량 확인',
-      pass: vcpWaitsForVolume(setups, vcp) || (avgVol50 != null && last.volume >= avgVol50 * RULES.volumeMult),
-      detail: vcpWaitsForVolume(setups, vcp)
-        ? 'VCP 돌파 전이라 거래량은 돌파하는 날 봐요'
-        : avgVol50 == null
-          ? '거래량 이력 부족'
-          : `50일 평균의 ${(last.volume / avgVol50).toFixed(1)}배 (기준 ${RULES.volumeMult}배)`,
+      label: '거래량 증가',
+      pass: b.volumeRatio >= 1,
+      detail: `전날·20일 평균 대비 ${b.volumeRatio.toFixed(1)}배`,
     },
     {
-      key: 'notHot',
-      label: '과열 아님',
-      pass: rsi == null || rsi < RULES.rsiMax,
-      detail: rsi == null ? 'RSI 없음' : `RSI ${rsi.toFixed(0)} (기준 ${RULES.rsiMax} 미만)`,
+      key: 'close',
+      label: '고가 근처 마감',
+      pass: b.closeLocationPct >= 50,
+      detail: `하루 범위의 ${b.closeLocationPct.toFixed(0)}% 위치에서 마감 (50% 아래면 감점)`,
+    },
+    {
+      key: 'base',
+      label: '앞선 횡보',
+      pass: b.baseDays >= 3,
+      detail: b.baseDays ? `오르기 전 ${b.baseDays}거래일 좁게 쉼` : '앞선 횡보 없음',
+    },
+    {
+      key: 'risk',
+      label: '손절까지 10% 안',
+      pass: b.riskPctToStop > 0 && b.riskPctToStop <= 10,
+      detail: `손절가(오늘 저가) ${fmt(b.stop)}까지 −${b.riskPctToStop.toFixed(1)}%`,
+    },
+    {
+      key: 'clean',
+      label: '실패 신호 없음',
+      pass: !b.failures.some((f) => f === 'prior_3day_runup' || f === 'recent_4pct_breakdown'),
+      detail: b.failures.length ? b.failures.map((f) => FAILURE_KO[f] ?? f).join(', ') : '앞선 3일 급등·최근 −4% 급락 없음',
+    },
+    {
+      key: 'score',
+      label: `스킬 점수 ${CHALLENGER.minScore}점 이상`,
+      pass: ok && b.score >= CHALLENGER.minScore,
+      detail: ok ? `${b.score}점 (등급 ${b.rating})` : `스킬이 제외: ${b.rejects.map((r) => REJECT_KO[r] ?? r).join(', ')}`,
     },
   ];
-
-  const stockOk = checks.filter((c) => c.key !== 'market').every((c) => c.pass);
-  const verdict: BuyEvaluation['verdict'] = !stockOk ? 'watch' : condition === 'clear' ? 'buy' : 'hold';
-
-  const trigger = triggerPrice(last, vcp, px);
-  let stopPrice: number | null = null;
-  let targetPrice: number | null = null;
-  let exitPlanKo: string | null = null;
-  if (a != null && a > 0) {
-    stopPrice = px.floor(last.close - a * RULES.atrMult);
-    const risk = trigger - stopPrice;
-    targetPrice = px.round(trigger + risk * RULES.rewardRisk);
-    exitPlanKo = exitPlan(trigger, stopPrice, targetPrice, px);
-  }
-
-  // 셋업 이름은 화면에 따로 나오므로 판단 문장에서는 되풀이하지 않는다
-  const failed = checks.filter((c) => !c.pass && c.key !== 'market').map((c) => c.label);
+  const verdict: BuyEvaluation['verdict'] = ok && b.score >= CHALLENGER.minScore ? 'buy' : 'watch';
   const reasonKo =
     verdict === 'buy'
-      ? `종목 조건을 모두 통과했고 시장도 맑아서, ${ENTRY.validDays}거래일 안에 ${usd(trigger)}(${vcpActive(vcp) && vcp.pivot > last.close ? 'VCP 피벗' : '오늘 고가 위'})를 넘으면 삽니다.`
-      : verdict === 'hold'
-        ? '종목 조건은 모두 통과했지만 시장이 맑지 않아 보류합니다. 맑아진 날 같은 신호가 나오면 삽니다.'
-        : `${failed.join(', ')} 조건에서 걸려 관찰만 합니다.`;
-
-  return { verdict, checks, closePrice: last.close, triggerPrice: trigger, stopPrice, targetPrice, reasonKo, exitPlanKo };
+      ? `모멘텀 버스트 점수 ${b.score}점이라, 다음 거래일 시가에 삽니다. 시가가 손절가 ${fmt(b.stop)} 아래면 사지 않아요.`
+      : `점수 ${ok ? `${b.score}점` : '제외'}라 ${CHALLENGER.minScore}점에 못 미쳐 관찰만 합니다.`;
+  return {
+    verdict,
+    checks,
+    setups: b.triggers.filter((t) => t in SETUP_LABEL),
+    closePrice: b.entry,
+    triggerPrice: b.entry,
+    limitPrice: null,
+    stopPrice: b.stop,
+    targetPrice: null,
+    reasonKo,
+    exitPlanKo: challengerExitPlan(b.stop, px),
+  };
 }
 
-export function exitPlan(entry: number, stop: number, target: number, px: AiMarketRules = US_AI): string {
-  const usd = px.fmt;
-  const risk = entry - stop;
+const FAILURE_KO: Record<string, string> = {
+  prior_3day_runup: '앞선 3일 연속 상승',
+  recent_4pct_breakdown: '최근 −4% 급락',
+  wide_prior_base: '앞선 횡보가 넓음',
+  weak_close_location: '저가 쪽 마감',
+  stale_bar_tolerated: '지난 봉',
+};
+
+const REJECT_KO: Record<string, string> = {
+  no_momentum_burst_trigger: '트리거 없음',
+  risk_too_wide: '손절까지 10% 넘음',
+  below_min_price: '가격 하한 미달',
+  below_min_volume: '거래량 하한 미달',
+  insufficient_history: '일봉 부족',
+  stale_price_data: '오늘 봉 없음',
+  invalid_stop_reference: '손절 기준 없음',
+};
+
+export function challengerExitPlan(stop: number, px: AiMarketRules = US_AI): string {
   return [
-    `손절: ${usd(stop)} (−${(((entry - stop) / entry) * 100).toFixed(1)}%)에 닿으면 그 가격에 정리`,
-    `목표: ${usd(target)} (+${(((target - entry) / entry) * 100).toFixed(1)}%)에 닿으면 정리`,
-    '종가가 50일선 아래로 마감하면 다음 날 시가에 정리',
-    `${RULES.timeStopDays}거래일 안에 ${usd(entry + risk)}(+1R)을 못 넘으면 다음 날 시가에 정리`,
+    `손절: 신호 날 저가 ${px.fmt(stop)}에 닿으면 그 가격에 정리`,
+    `하루에 +${CHALLENGER.profitDayPct * 100}% 넘게 오르면 다음 날 시가에 정리 (이익 지키기)`,
+    `${CHALLENGER.followThroughDay}거래일째 종가가 산 값 아래면 다음 날 시가에 정리 (이어지는 힘 없음)`,
+    `${CHALLENGER.maxDays}거래일째 종가로 보유 끝, 다음 날 시가에 정리`,
   ].join('\n');
 }
 
-/** 계좌 가치와 위험폭으로 수량을 정한다. 현금과 종목당 상한을 넘지 않는다 */
-export function sizePosition(input: { equity: number; cash: number; entry: number; stop: number }): number {
+/**
+ * 수량: 위험 1% (손절되면 계좌의 1%), 종목당 10%, 현금, 비중 상한 남은 몫, 열린 위험 8% 안에서.
+ * heatUsed: 이미 열린 위험 합 (계좌 대비 비율)
+ */
+export function sizeChallenger(input: { equity: number; cash: number; entry: number; stop: number; room: number; heatUsed: number }): number {
   const risk = input.entry - input.stop;
   if (risk <= 0 || input.entry <= 0) return 0;
-  const byRisk = (input.equity * RULES.riskPct) / risk;
-  const byCap = (input.equity * RULES.maxPositionPct) / input.entry;
-  const byCash = input.cash / input.entry;
-  return Math.max(0, Math.floor(Math.min(byRisk, byCap, byCash)));
+  const heatLeft = Math.max(0, CHALLENGER.maxHeatPct - input.heatUsed) * input.equity;
+  const byRisk = Math.min(input.equity * CHALLENGER.riskPct, heatLeft) / risk;
+  const byCap = (input.equity * CHALLENGER.maxPositionPct) / input.entry;
+  return Math.max(0, Math.floor(Math.min(byRisk, byCap, input.cash / input.entry, input.room / input.entry)));
+}
+
+/** 내 계좌 기준 수량: 총 투자금에 같은 계산을 적용 (현금·비중은 총 투자금, 열린 위험은 0으로 본다) */
+export function mySizeChallenger(capital: number | null, entry: number | null, stop: number | null) {
+  if (!capital || entry == null || stop == null) return null;
+  const shares = sizeChallenger({ equity: capital, cash: capital, entry, stop, room: capital, heatUsed: 0 });
+  return shares > 0 ? { shares, amount: shares * entry, risk: shares * (entry - stop) } : null;
 }
 
 export interface OpenPosition {
   entryPrice: number;
   stopPrice: number;
-  targetPrice: number;
   pendingExit: string | null;
 }
 
@@ -277,24 +280,23 @@ export type Step =
   | { kind: 'hold' };
 
 /**
- * 보유 중인 AI 포지션에 새 봉 하나를 적용한다.
- * 같은 날 손절가와 목표가가 둘 다 닿으면 손절을 먼저 본다 (보수적으로).
- * 시가가 이미 손절가 아래(갭 하락)면 시가에 판다.
+ * 도전형 보유 포지션에 새 봉 하나. session: 산 날을 1로 센 보유 거래일.
+ * 손절은 장중에 닿은 가격(갭이면 시가), 종가 규칙은 다음 날 시가에 판다.
  */
-export function stepPosition(pos: OpenPosition, bar: Bar, ma50: number | null, barsHeld: number): Step {
+export function stepChallenger(pos: OpenPosition, bar: Bar, prevClose: number, session: number): Step {
   if (pos.pendingExit) return { kind: 'exit', price: bar.open, reason: pos.pendingExit };
   if (bar.open <= pos.stopPrice) return { kind: 'exit', price: bar.open, reason: 'stop' };
   if (bar.low <= pos.stopPrice) return { kind: 'exit', price: pos.stopPrice, reason: 'stop' };
-  if (bar.open >= pos.targetPrice) return { kind: 'exit', price: bar.open, reason: 'target' };
-  if (bar.high >= pos.targetPrice) return { kind: 'exit', price: pos.targetPrice, reason: 'target' };
-  if (ma50 != null && bar.close < ma50) return { kind: 'pending', reason: 'ma50' };
-  const oneR = pos.entryPrice + (pos.entryPrice - pos.stopPrice);
-  if (barsHeld >= RULES.timeStopDays && bar.close < oneR) return { kind: 'pending', reason: 'time' };
+  if (bar.close >= prevClose * (1 + CHALLENGER.profitDayPct)) return { kind: 'pending', reason: 'burst_profit' };
+  if (session >= CHALLENGER.maxDays) return { kind: 'pending', reason: 'time' };
+  if (session >= CHALLENGER.followThroughDay && bar.close <= pos.entryPrice) return { kind: 'pending', reason: 'no_follow' };
   return { kind: 'hold' };
 }
 
+// ---------------------------------------------------------------- 내 보유 종목
+
 export interface HoldingExit {
-  reason: 'stop' | 'ma50';
+  reason: 'stop';
   detail: string;
   /** 지금까지 이어진 조건의 첫날 (그날 종가로 처음 걸렸다) */
   since: string;
@@ -302,44 +304,23 @@ export interface HoldingExit {
   days: number;
 }
 
-/** "2026-10-13" → "10월 13일" */
-export const monthDay = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
-
 /**
- * 내 보유 종목을 AI 규칙으로 보면 팔 자리인가. 손절가가 없으면 50일선만 본다.
+ * 내 보유 종목을 원칙형 규칙으로 보면 팔 자리인가: 종가가 손절가 이하. 손절가가 없으면 원칙형이 평단 −8%를 넘긴다.
  * 조건이 언제부터 이어졌는지도 센다. 몇 주째 손절가 아래인 종목을 "오늘 생긴 일"처럼 알리지 않으려고 (2026-12-02 사용자 피드백).
  */
 export function evaluateHolding(input: { bars: Bar[]; stopPrice: number | null; stopNote?: string; prices?: AiMarketRules }): HoldingExit | null {
   const fmt = (input.prices ?? US_AI).fmt;
   const { bars, stopPrice } = input;
   const last = bars[bars.length - 1];
-  if (!last) return null;
-  const closes = bars.map((b) => b.close);
-  /** 오늘부터 거꾸로, 조건이 이어진 거래일 수 */
-  const streak = (hit: (i: number) => boolean) => {
-    let i = bars.length - 1;
-    while (i >= 0 && hit(i)) i--;
-    return bars.length - 1 - i;
-  };
-  const describe = (what: string, days: number, since: string) =>
+  if (!last || stopPrice == null || last.close > stopPrice) return null;
+  let i = bars.length - 1;
+  while (i >= 0 && bars[i].close <= stopPrice) i--;
+  const days = bars.length - 1 - i;
+  const since = bars[bars.length - days].date;
+  const what = `손절가 ${fmt(stopPrice)}${input.stopNote ? `(${input.stopNote})` : ''}`;
+  const detail =
     days <= 1
       ? `${what} 아래로 오늘 처음 마감 (종가 ${fmt(last.close)})`
       : `${what} 아래에서 ${days}거래일째 마감 중, ${monthDay(since)}부터 (종가 ${fmt(last.close)})`;
-
-  if (stopPrice != null && last.close <= stopPrice) {
-    const days = streak((i) => bars[i].close <= stopPrice);
-    const since = bars[bars.length - days].date;
-    const what = `손절가 ${fmt(stopPrice)}${input.stopNote ? `(${input.stopNote})` : ''}`;
-    return { reason: 'stop', detail: describe(what, days, since), since, days };
-  }
-  const ma50 = sma(closes, 50);
-  if (ma50 != null && last.close < ma50) {
-    const days = streak((i) => {
-      const m = sma(closes.slice(0, i + 1), 50);
-      return m != null && closes[i] < m;
-    });
-    const since = bars[bars.length - days].date;
-    return { reason: 'ma50', detail: describe(`50일선 ${fmt(ma50)}`, days, since), since, days };
-  }
-  return null;
+  return { reason: 'stop', detail, since, days };
 }
