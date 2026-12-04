@@ -45,8 +45,10 @@ export function HomeScreen() {
   // 데이터가 온 뒤에만 현재 시각을 읽는다 (프리렌더 때는 여기까지 오지 않는다)
   const now = new Date();
   const signals = latestSignals(ai.data);
-  const krSignals = inView("kr", view) ? latestSignals(aiKr.data) : [];
   const showUs = inView("us", view);
+  const showKr = inView("kr", view);
+  const both = showUs && showKr;
+  const krSignals = showKr ? latestSignals(aiKr.data) : [];
   const actions = buildActions({
     weather: data.weather,
     my: my.data && {
@@ -59,6 +61,7 @@ export function HomeScreen() {
     now,
   }).filter((a) => showUs || (a.key !== "market" && a.key !== "exposure"));
   const alerts = allAlerts ? actions : actions.slice(0, ALERTS_SHOWN);
+  const hasAlerts = actions.length > 0 || (showUs && data.sessionNote != null);
 
   return (
     <div className="flex flex-col gap-4 pt-2 lg:p-6">
@@ -66,48 +69,55 @@ export function HomeScreen() {
 
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="flex min-w-0 flex-col gap-4">
-          {showUs && <WeatherPanel weather={data.weather} history={data.history} />}
-          {inView("kr", view) && (kr.data || kr.isError) && (
-            <WeatherPanel weather={kr.data?.weather ?? null} history={kr.data?.history ?? []} market="kr" />
-          )}
-
-          <ul aria-label="지금 볼 것" className="flex flex-col gap-2.5">
-            {data.sessionNote && showUs && (
-              <li>
-                <AlertCapsule
-                  tone="info"
-                  kicker="미국 시장"
-                  text={data.sessionNote.kind === "holiday" ? `${data.sessionNote.name} 휴장이라 새 결과가 없어요` : `${data.sessionNote.name} 조기 폐장한 장이에요`}
-                />
-              </li>
+          {/* 두 시장을 같이 볼 때는 날씨를 나란히 작게 (2026-12-03 사용자 요청) */}
+          <div className={both ? "grid gap-4 md:grid-cols-2" : "contents"}>
+            {showUs && <WeatherPanel weather={data.weather} history={data.history} compact={both} />}
+            {showKr && (kr.data || kr.isError) && (
+              <WeatherPanel weather={kr.data?.weather ?? null} history={kr.data?.history ?? []} market="kr" compact={both} />
             )}
-            {alerts.map((a) => (
-              <li key={a.key}>
-                <AlertCapsule
-                  tone={a.tone}
-                  kicker={a.kicker}
-                  text={a.text}
-                  href={a.to && "href" in a.to ? a.to.href : undefined}
-                  onClick={a.to && "sheet" in a.to ? () => setCapitalOpen(true) : undefined}
-                />
-              </li>
-            ))}
-            {actions.length > ALERTS_SHOWN && (
-              <li>
-                <button
-                  type="button"
-                  onClick={() => setAllAlerts((v) => !v)}
-                  className="pressable min-h-11 w-full rounded-full text-[14px] text-text-secondary"
-                >
-                  {allAlerts ? "접기" : `${actions.length - ALERTS_SHOWN}개 더 보기`}
-                </button>
-              </li>
-            )}
-          </ul>
+          </div>
 
-          <MyStocksPanel my={my.data} failed={my.isError} view={view} sellSignals={[...signals, ...krSignals].filter((s) => s.verdict === "sell")} />
+          {/* 알림과 내 종목은 넓은 화면에서 두 칸 */}
+          <div className={hasAlerts ? "flex flex-col gap-4 md:grid md:grid-cols-2 md:items-start" : "contents"}>
+            <ul aria-label="지금 볼 것" className="flex flex-col gap-2.5">
+              {data.sessionNote && showUs && (
+                <li>
+                  <AlertCapsule
+                    tone="info"
+                    kicker="미국 시장"
+                    text={data.sessionNote.kind === "holiday" ? `${data.sessionNote.name} 휴장이라 새 결과가 없어요` : `${data.sessionNote.name} 조기 폐장한 장이에요`}
+                  />
+                </li>
+              )}
+              {alerts.map((a) => (
+                <li key={a.key}>
+                  <AlertCapsule
+                    tone={a.tone}
+                    kicker={a.kicker}
+                    text={a.text}
+                    href={a.to && "href" in a.to ? a.to.href : undefined}
+                    onClick={a.to && "sheet" in a.to ? () => setCapitalOpen(true) : undefined}
+                  />
+                </li>
+              ))}
+              {actions.length > ALERTS_SHOWN && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setAllAlerts((v) => !v)}
+                    className="pressable min-h-11 w-full rounded-full text-[14px] text-text-secondary"
+                  >
+                    {allAlerts ? "접기" : `${actions.length - ALERTS_SHOWN}개 더 보기`}
+                  </button>
+                </li>
+              )}
+            </ul>
+
+            <MyStocksPanel my={my.data} failed={my.isError} view={view} sellSignals={[...signals, ...krSignals].filter((s) => s.verdict === "sell")} />
+          </div>
+
           {showUs && <AiCandidatesPanel ai={ai.data} failed={ai.isError} condition={data.weather?.condition ?? null} />}
-          {inView("kr", view) && <AiCandidatesPanel ai={aiKr.data} failed={aiKr.isError} condition={kr.data?.weather?.condition ?? null} />}
+          {showKr && <AiCandidatesPanel ai={aiKr.data} failed={aiKr.isError} condition={kr.data?.weather?.condition ?? null} />}
         </div>
 
         <aside aria-label="시장과 일정" className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6">
