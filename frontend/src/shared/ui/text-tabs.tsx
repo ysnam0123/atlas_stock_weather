@@ -9,15 +9,18 @@ export function TextTabs<T extends string>({
   value,
   onChange,
   idPrefix,
+  size = "lg",
 }: {
   tabs: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
   /** 탭과 패널을 aria로 잇는 id 앞부분. 패널에는 `${idPrefix}-panel`을 단다 */
   idPrefix: string;
+  /** lg: 제목 자리(19px). sm: 제목 옆 작은 전환(15px, 미국 | 한국) */
+  size?: "lg" | "sm";
 }) {
   return (
-    <div role="tablist" className="flex gap-5">
+    <div role="tablist" className={`flex ${size === "lg" ? "gap-5" : "gap-3"}`}>
       {tabs.map((t) => {
         const active = t.value === value;
         return (
@@ -29,7 +32,7 @@ export function TextTabs<T extends string>({
             aria-selected={active}
             aria-controls={`${idPrefix}-panel`}
             onClick={() => onChange(t.value)}
-            className={`min-h-11 text-[19px] font-semibold tracking-[-0.01em] ${active ? "text-text" : "text-text-faint hover:text-text-muted"}`}
+            className={`min-h-11 font-semibold tracking-[-0.01em] ${size === "lg" ? "text-[19px]" : "text-[15px]"} ${active ? "text-text" : "text-text-faint hover:text-text-muted"}`}
           >
             {t.label}
           </button>

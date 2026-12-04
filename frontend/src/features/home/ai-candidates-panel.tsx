@@ -1,46 +1,48 @@
 "use client";
 
-import type { AiDuelResponse, MarketCondition } from "@atlas/contracts";
+import type { AiDuelResponse, Market } from "@atlas/contracts";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { buyCandidates, VERSION_NAME } from "@/features/ai/signals";
-import { CONDITION } from "@/features/market/format";
 import { displayName, marketName, money } from "@/shared/lib/format";
 import { priceView, useQuotes } from "@/shared/hooks/use-quotes";
+import { MarketTabs, useMarketTab } from "@/shared/ui/market-tabs";
 import { Panel } from "@/shared/ui/panel";
-import { PriceRuler } from "@/shared/ui/price-ruler";
-import { PriceBlock, StockTitle } from "@/shared/ui/stock-parts";
+import { PriceBlock, StockRow } from "@/shared/ui/stock-parts";
 
-const SHOW = 4;
+const SHOW = 3;
 
 /**
- * AI 매수 후보 (미국·한국 계좌 따로): 규칙이 고른 조건부 매수·보류 종목. 진입·손절·목표는 스크립트 값 그대로 (절대 규칙 2).
+ * AI 매수 후보 (미국·한국 계좌 따로, 한 박스에서 전환): 규칙이 고른 조건부 매수·보류 종목. 진입·손절·목표는 스크립트 값 그대로 (절대 규칙 2).
  * 규칙 검증(끝난 거래 30번, 비용 뺀 성적)이 생기기 전까지 "검증 전"으로 표시한다 (docs/roadmap.md C1~C4).
  */
 export function AiCandidatesPanel({
-  ai,
-  failed,
-  condition,
+  accounts,
+  now,
 }: {
-  ai: AiDuelResponse | undefined;
-  failed: boolean;
-  condition: MarketCondition | null;
+  /** 볼 시장마다 AI 계좌 응답. 두 개면 제목 옆 미국 | 한국 전환 */
+  accounts: { market: Market; ai: AiDuelResponse | undefined; failed: boolean }[];
+  now: Date;
 }) {
-  const market = ai?.market ?? "us";
+  const markets = accounts.map((a) => a.market);
+  const [market, setMarket] = useMarketTab(markets, now);
+  const { ai, failed } = accounts.find((a) => a.market === market) ?? { ai: undefined, failed: false };
   const all = buyCandidates(ai);
   const shown = all.slice(0, SHOW);
   const { quotes } = useQuotes(shown.map((c) => c.signal.symbol));
-  const weather = condition ? CONDITION[condition].label : null;
+  const multi = markets.length > 1;
 
   return (
-    <Panel aria-labelledby={`ai-buy-title-${market}`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id={`ai-buy-title-${market}`} className="text-[19px] font-semibold tracking-[-0.01em]">
-          AI 매수 후보 <span className="text-[15px] font-normal text-text-muted">{marketName(market)}</span>
+    <Panel aria-labelledby="ai-buy-title">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="ai-buy-title" className="flex items-center gap-2 text-[19px] font-semibold tracking-[-0.01em]">
+          AI 매수 후보{!multi && <span className="text-[15px] font-normal text-text-muted">{marketName(market)}</span>}
+          <span className="rounded-full bg-surface px-2.5 py-0.5 text-[12px] font-normal tracking-normal text-text-muted">검증 전</span>
         </h2>
-        <span className="rounded-full bg-surface px-2.5 py-0.5 text-[12px] text-text-muted">검증 전</span>
+        <MarketTabs markets={markets} value={market} onChange={setMarket} idPrefix="ai-buy" />
       </div>
 
+      <div id="ai-buy-panel" role={multi ? "tabpanel" : undefined} aria-labelledby={multi ? `ai-buy-${market}` : undefined}>
       {failed ? (
         <p className="mt-2 text-[15px] text-text-muted">AI 데이터 없음</p>
       ) : !ai ? (
@@ -55,33 +57,25 @@ export function AiCandidatesPanel({
             const view = priceView(quotes.get(s.symbol), { market, lastClose: s.lastClose ?? s.closePrice, changePct: null });
             // 원칙형만 조건부 매수가가 있다. 도전형은 다음 날 시가에 산다
             const trigger = s.limitPrice != null && s.triggerPrice != null ? money(s.triggerPrice, market) : null;
+            const plan =
+              s.verdict === "buy"
+                ? trigger
+                  ? `${trigger} 넘으면 사요 (${money(s.limitPrice!, market)}까지)`
+                  : "다음 거래일 시가에 사요"
+                : "시장이 맑아지면 사요";
             return (
-              <li key={s.symbol} className="border-t border-border py-4 first:border-t-0">
-                <div className="flex justify-between gap-3">
-                  <StockTitle symbol={s.symbol} name={displayName(s)} meta={`${s.symbol}, ${versions.map((v) => VERSION_NAME[v]).join("·")}`} />
-                  <PriceBlock view={view} />
-                </div>
-                <p className="mt-1 text-[13px] leading-snug text-text-secondary">
-                  {s.verdict === "buy"
-                    ? trigger
-                      ? `${trigger}를 넘으면 사요. ${money(s.limitPrice!, market)}보다 비싸면 안 사고, 다음 거래일 하루만 봐요.`
-                      : "다음 거래일 시가에 사요."
-                    : `${trigger ? `${trigger}를 넘으면 사는 자리예요. ` : ""}지금은 시장이 ${weather ?? "맑지 않아"}서 기다려요.`}
-                </p>
-                <PriceRuler
-                  now={view.price}
-                  market={market}
-                  marks={[
-                    ...(s.stopPrice != null ? [{ kind: "stop" as const, value: s.stopPrice }] : []),
-                    ...(trigger && s.triggerPrice != null ? [{ kind: "trigger" as const, value: s.triggerPrice }] : []),
-                    ...(s.targetPrice != null ? [{ kind: "target" as const, value: s.targetPrice }] : []),
-                  ]}
-                />
-              </li>
+              <StockRow
+                key={s.symbol}
+                symbol={s.symbol}
+                name={displayName(s)}
+                sub={`${versions.map((v) => VERSION_NAME[v]).join("·")}, ${plan}`}
+                right={<PriceBlock view={view} />}
+              />
             );
           })}
         </ul>
       )}
+      </div>
 
       <Link href="/ai" className="pressable mt-2 inline-flex min-h-11 items-center text-[14px] text-text-secondary">
         {all.length > SHOW ? `후보 ${all.length}개 전부, 규칙 성적` : "AI 대결에서 규칙 성적 보기"}

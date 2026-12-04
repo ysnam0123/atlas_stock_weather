@@ -2,23 +2,22 @@ import type { HomeWeather, Market } from "@atlas/contracts";
 import { CONDITION, conclusion, pct } from "@/features/market/format";
 import { marketName } from "@/shared/lib/format";
 import { tradeDay } from "@/shared/lib/time";
-import { Panel } from "@/shared/ui/panel";
 
 /** 자세 한 줄은 더 조심해야 하는 시장을 따른다 */
 const SEVERITY = { clear: 0, cloudy: 1, rain: 2 } as const;
 
 /**
- * 홈 맨 위 날씨 패널 하나: 볼 시장의 날씨를 큰 글자로 (2026-12-04). 날씨 패널 모서리 32px (docs/frontend.md).
+ * 홈 맨 위 날씨: 볼 시장의 날씨를 큰 글자로 (2026-12-04). 패널 없이 내용만, 홈에서 시장에서 있었던 일과 한 박스(모서리 32px)에 담는다.
  * 두 시장이면 한 줄씩. 1년 선 대신 "지금 n%, 보통 m%"처럼 비교할 수 있는 숫자만 둔다 (선은 시장 화면에).
  * 날씨는 현재 상태다 (절대 규칙 7). 값은 스크립트 판정 그대로, 기준 장 날짜를 같이 적는다 (절대 규칙 6).
  */
-export function WeatherHero({ rows }: { rows: { market: Market; weather: HomeWeather | null }[] }) {
+export function WeatherSummary({ rows }: { rows: { market: Market; weather: HomeWeather | null }[] }) {
   const ok = rows.filter((r): r is { market: Market; weather: HomeWeather & { condition: NonNullable<HomeWeather["condition"]> } } => r.weather?.condition != null);
   const worst = ok.length ? ok.reduce((a, b) => (SEVERITY[b.weather.condition] > SEVERITY[a.weather.condition] ? b : a)) : null;
   const single = rows.length === 1;
 
   return (
-    <Panel aria-label="시장 날씨" className="!rounded-[32px]">
+    <section aria-label="시장 날씨">
       <p className="text-[13px] text-text-secondary">{basisLine(rows)}</p>
       <ul className={single ? "mt-2" : "mt-3 space-y-4"}>
         {rows.map((r) => (
@@ -30,7 +29,7 @@ export function WeatherHero({ rows }: { rows: { market: Market; weather: HomeWea
           {conclusion(worst.weather.condition, worst.market === "us" ? worst.weather.exposureCeiling : null).title}
         </p>
       )}
-    </Panel>
+    </section>
   );
 }
 

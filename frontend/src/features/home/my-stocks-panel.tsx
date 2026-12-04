@@ -10,8 +10,7 @@ import { type PriceView, priceView, useQuotes } from "@/shared/hooks/use-quotes"
 import { inView, type MarketView } from "@/shared/store/market-view";
 import { ConditionDots } from "@/shared/ui/condition-dots";
 import { Panel } from "@/shared/ui/panel";
-import { PriceRuler } from "@/shared/ui/price-ruler";
-import { PriceBlock, StockTitle } from "@/shared/ui/stock-parts";
+import { PriceBlock, StockRow } from "@/shared/ui/stock-parts";
 import { TextTabs } from "@/shared/ui/text-tabs";
 
 type Tab = "mine" | "watch";
@@ -21,7 +20,8 @@ const TABS = [
 ] as const;
 
 /**
- * 내 종목 | 관심 종목. 보유는 가격 자(손절·평단·목표·지금), 관심은 AI 매수 규칙 조건을 몇 개 통과했는지.
+ * 내 종목 | 관심 종목. 종목마다 한 줄: 보유는 손절 상태·AI 매도 신호와 내 수익, 관심은 AI 매수 규칙 조건을 몇 개 통과했는지.
+ * 가격 자(손절·평단·목표)는 종목 상세에서 본다.
  * 가격은 토스 실시간(없으면 종가), 손절 상태는 종가로 판단한다 (절대 규칙 6).
  */
 export function MyStocksPanel({
@@ -109,32 +109,23 @@ function Empty({ text }: { text: string }) {
   );
 }
 
-const ROW = "border-t border-border py-4 first:border-t-0";
-
 function HoldingRow({ h, view, selling }: { h: MyHolding; view: PriceView; selling: boolean }) {
   const pnl = view.price != null ? { pct: (view.price / h.avgCost - 1) * 100, amount: (view.price - h.avgCost) * h.shares } : null;
-  const status = stopStatus(h);
   return (
-    <li className={ROW}>
-      <div className="flex justify-between gap-3">
-        <StockTitle symbol={h.symbol} name={displayName(h)} meta={`${h.symbol}, ${h.shares}주`} />
-        <PriceBlock view={view} pnl={pnl} />
-      </div>
-      {selling ? (
-        <p className="mt-2 text-[14px] font-medium text-primary-text">AI 규칙이 파는 자리라고 봐요</p>
-      ) : (
-        h.stopPrice != null && <p className="mt-2 text-[14px] text-text-secondary">{status.text}</p>
-      )}
-      <PriceRuler
-        now={view.price}
-        market={h.market}
-        marks={[
-          ...(h.stopPrice != null ? [{ kind: "stop" as const, value: h.stopPrice }] : []),
-          { kind: "avg" as const, value: h.avgCost },
-          ...(h.targetPrice != null ? [{ kind: "target" as const, value: h.targetPrice }] : []),
-        ]}
-      />
-    </li>
+    <StockRow
+      symbol={h.symbol}
+      name={displayName(h)}
+      sub={
+        selling ? (
+          <span className="font-medium text-primary-text">AI 규칙이 파는 자리라고 봐요</span>
+        ) : h.stopPrice != null ? (
+          stopStatus(h).text
+        ) : (
+          `${h.shares}주, 손절가 없음`
+        )
+      }
+      right={<PriceBlock view={view} pnl={pnl} />}
+    />
   );
 }
 
@@ -142,23 +133,24 @@ function WatchRow({ w, view }: { w: MyWatchItem; view: PriceView }) {
   const r = w.readiness;
   const left = r?.checks.filter((c) => !c.pass) ?? [];
   return (
-    <li className={ROW}>
-      <div className="flex items-center justify-between gap-3">
-        <StockTitle symbol={w.symbol} name={displayName(w)} />
-        <PriceBlock view={view} />
-      </div>
-      <div className="mt-2 flex items-center justify-between gap-3">
-        <span className="text-[13px] leading-snug text-text-secondary">
-          {!r
-            ? w.market === "kr"
-              ? "한국 종목은 아직 AI 규칙으로 판정하지 않아요"
-              : "일봉이 쌓이면 AI 규칙으로 판정해요"
-            : left.length === 0
-              ? "조건을 모두 통과했어요"
-              : `남은 조건: ${left.map((c) => (c.key === "market" ? "맑은 시장" : c.label)).join(", ")}`}
+    <StockRow
+      symbol={w.symbol}
+      name={displayName(w)}
+      sub={
+        <span className="flex items-center gap-2">
+          {r && <ConditionDots passed={r.checks.length - left.length} total={r.checks.length} />}
+          <span className="truncate">
+            {!r
+              ? w.market === "kr"
+                ? "한국 종목은 아직 AI 규칙으로 판정하지 않아요"
+                : "일봉이 쌓이면 AI 규칙으로 판정해요"
+              : left.length === 0
+                ? "조건을 모두 통과했어요"
+                : `남은 조건: ${left.map((c) => (c.key === "market" ? "맑은 시장" : c.label)).join(", ")}`}
+          </span>
         </span>
-        {r && <ConditionDots passed={r.checks.length - left.length} total={r.checks.length} />}
-      </div>
-    </li>
+      }
+      right={<PriceBlock view={view} />}
+    />
   );
 }
