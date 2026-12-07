@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
 
@@ -121,7 +122,7 @@ export class ClaudeService {
     ];
 
     const stdout = await new Promise<string>((resolve, reject) => {
-      const child = spawn('claude', args, { cwd, env: process.env });
+      const child = spawn(claudeBin(), args, { cwd, env: process.env });
       let out = '';
       let err = '';
       const timeoutMs = input.timeoutMs ?? TIMEOUT_MS;
@@ -191,4 +192,23 @@ export class ClaudeService {
       rewrote: bad,
     };
   }
+}
+
+/**
+ * claude 실행 파일 위치. 워커를 띄운 셸에 따라 PATH에 npm 전역 폴더가 없을 수 있어서
+ * (2026-12-05 워커에서 spawn claude ENOENT) CLAUDE_BIN → 흔한 설치 위치 → PATH 순으로 찾는다.
+ */
+let resolvedBin: string | null = null;
+export function claudeBin(): string {
+  if (resolvedBin) return resolvedBin;
+  const candidates = [
+    process.env.CLAUDE_BIN,
+    join(homedir(), '.npm-global/bin/claude'),
+    join(homedir(), '.local/bin/claude'),
+    join(homedir(), '.claude/local/claude'),
+    '/opt/homebrew/bin/claude',
+    '/usr/local/bin/claude',
+  ].filter((p): p is string => Boolean(p));
+  resolvedBin = candidates.find((p) => existsSync(p)) ?? 'claude';
+  return resolvedBin;
 }
