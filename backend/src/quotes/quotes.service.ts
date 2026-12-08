@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { adaptYahooChart, yahooChartUrl } from '../adapters/yahoo-chart.adapter.js';
 import { type MarketCalendar, type QuoteSession, type Window, sessionAt, windowsOf } from './sessions.js';
 import { TossClient } from './toss.client.js';
 
@@ -25,6 +26,17 @@ export interface QuotesResponse {
   error: string | null;
 }
 
+/** 응답 모양은 packages/contracts의 FxResponse */
+export interface FxResponse {
+  usdKrw: number | null;
+  date: string | null;
+  source: string;
+  error: string | null;
+}
+
+/** 환율은 하루 한 번 종가라 자주 물을 필요가 없다 */
+const FX_TTL_MS = 60 * 60_000;
+
 interface TossPrice {
   symbol: string;
   timestamp: string;
@@ -42,6 +54,28 @@ export class QuotesService {
   private readonly toss = new TossClient();
   private readonly cache = new Map<string, { quote: Omit<Quote, 'session' | 'live'>; fetchedAt: number }>();
   private readonly calendars = new Map<'US' | 'KR', { windows: Window[]; fetchedAt: number }>();
+
+  private fxCache: { value: FxResponse; fetchedAt: number } | null = null;
+
+  /**
+   * 원/달러 환율: 야후 KRW=X 일봉 마지막 종가 (절대 규칙 6, 종가 기준). 공식 API가 아니라 실패하면 null을 돌려주고
+   * 화면은 원·달러를 따로 보여준다 (절대 규칙 4).
+   */
+  async fx(): Promise<FxResponse> {
+    if (this.fxCache && Date.now() - this.fxCache.fetchedAt < FX_TTL_MS) return this.fxCache.value;
+    try {
+      const res = await fetch(yahooChartUrl('KRW=X', '1mo'), { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const last = adaptYahooChart(await res.json()).at(-1);
+      if (!last) throw new Error('환율 일봉 없음');
+      const value: FxResponse = { usdKrw: last.close, date: last.date, source: 'Yahoo Finance', error: null };
+      this.fxCache = { value, fetchedAt: Date.now() };
+      return value;
+    } catch (err) {
+      this.logger.warn(`환율 실패: ${String(err)}`);
+      return { usdKrw: this.fxCache?.value.usdKrw ?? null, date: this.fxCache?.value.date ?? null, source: 'Yahoo Finance', error: String(err) };
+    }
+  }
 
   async get(symbols: string[]): Promise<QuotesResponse> {
     const wanted = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))].slice(0, MAX_SYMBOLS);

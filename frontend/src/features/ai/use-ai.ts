@@ -1,4 +1,4 @@
-import type { AiDuelResponse, Market, TradeInput, TradeRow } from "@atlas/contracts";
+import type { AiDuelResponse, FxResponse, Market, TradeInput, TradeRow } from "@atlas/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { myKey } from "@/features/my/use-my";
 import { api } from "@/shared/api/client";
@@ -15,6 +15,11 @@ export function useAiDuel(market: Market = "us", enabled = true) {
     // AI가 도는 동안(스캔 몇 분)은 10초마다 다시 본다
     refetchInterval: (q) => (q.state.data?.lastRun?.status === "running" ? 10_000 : false),
   });
+}
+
+/** 원/달러 종가 환율. 미국·한국 AI 잔고를 원화로 합칠 때 */
+export function useFx() {
+  return useQuery({ queryKey: ["fx"], queryFn: () => api.get<FxResponse>("/quotes/fx"), staleTime: 60 * 60_000 });
 }
 
 export function useStartAiAccount(market: Market) {

@@ -15,7 +15,8 @@ import { Sheet } from "@/shared/ui/sheet";
 import { DuelChart } from "./duel-chart";
 import { SignalTabs } from "./signal-tabs";
 import { EXIT_KO, VERSION_DOT, VERSION_TEXT } from "./signals";
-import { useAiDuel, useRunAi, useStartAiAccount } from "./use-ai";
+import { AiBalance } from "./ai-balance";
+import { useAiDuel, useFx, useRunAi, useStartAiAccount } from "./use-ai";
 
 /** 규칙 한 줄 설명 (자세한 규칙과 출처 스킬은 docs/ai-duel.md). 비교 지수만 시장마다 다르다 */
 const versionNote = (v: AiRuleVersion, benchmark: string) =>
@@ -43,6 +44,10 @@ export function AiScreen() {
   const { view, setView } = useMarketView();
   const market: Market = view === "kr" ? "kr" : "us";
   const { data, isPending, isError, refetch } = useAiDuel(market);
+  // 잔고는 한국·미국 계좌를 합쳐 보여서 두 시장을 다 받는다 (같은 키라 보고 있는 시장은 캐시를 같이 쓴다)
+  const usAi = useAiDuel("us");
+  const krAi = useAiDuel("kr");
+  const fx = useFx();
   const [startOpen, setStartOpen] = useState(false);
   const runAi = useRunAi(market);
   const running = data?.lastRun?.status === "running" || runAi.isPending;
@@ -119,7 +124,10 @@ export function AiScreen() {
           </button>
         </div>
       ) : (
-        <Duel data={data} />
+        <>
+          <AiBalance us={usAi.data} kr={krAi.data} usdKrw={fx.data?.usdKrw ?? null} fxDate={fx.data?.date ?? null} />
+          <Duel data={data} />
+        </>
       )}
 
       <StartSheet
@@ -221,7 +229,6 @@ function Positions({ view, market }: { view: AiAccountView; market: Market }) {
           <span className={`size-2.5 shrink-0 rounded-full ${VERSION_DOT[view.version]}`} aria-hidden />
           <SectionTitle id={`ai-pos-${view.version}`}>{view.label} 거래</SectionTitle>
         </div>
-        <span className="shrink-0 text-[13px] text-text-muted tabular-nums">현금 {usd(view.account.cash)}</span>
       </div>
       {view.positions.length === 0 ? (
         <p className="mt-3 text-[15px] text-text-secondary">지금 들고 있는 종목은 없어요. 산 종목과 판 기록이 여기에 쌓여요.</p>
@@ -283,7 +290,7 @@ function Scoreboard({ accounts, me, capital, market }: { accounts: AiAccountView
   const showMe = market === "us";
   const rows: { label: string; get: (s: AiScore) => string }[] = [
     { label: "수익률", get: (s) => pct(s.returnPct) },
-    { label: "계좌 가치", get: (s) => usd(s.equity) },
+    { label: "평가금액", get: (s) => usd(s.equity) },
     { label: "실현 손익", get: (s) => `${s.realizedPnl >= 0 ? "+" : "−"}${usd(Math.abs(s.realizedPnl))}` },
     { label: "승률", get: (s) => (s.winRate == null ? "—" : `${s.winRate.toFixed(0)}%`) },
     { label: "끝난 거래", get: (s) => `${s.trades}번` },

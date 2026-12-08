@@ -658,6 +658,15 @@ export interface Quote {
   live: boolean;
 }
 
+/** 원/달러 환율 (GET /quotes/fx). 일봉 마지막 종가. 실패하면 usdKrw null */
+export interface FxResponse {
+  usdKrw: number | null;
+  /** 환율 종가 날짜 YYYY-MM-DD */
+  date: string | null;
+  source: string;
+  error: string | null;
+}
+
 export interface QuotesResponse {
   quotes: Quote[];
   /** 토스 호출이 실패하면 이유. 화면은 종가로 돌아간다 */

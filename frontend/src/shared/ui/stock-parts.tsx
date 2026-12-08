@@ -48,10 +48,11 @@ export function PriceBlock({ view, pnl, showNote = false }: { view: PriceView; p
  * 홈 목록의 한 줄 종목 행: 이름(누르면 종목 상세) + 아래 한 마디(상태·계획), 오른쪽 가격 블록.
  * 홈 내 종목·관심·AI 후보가 같이 쓴다. 가격 자(PriceRuler)는 종목 상세에서 본다 (홈은 대시보드처럼 짧게, 2026-12-04).
  */
-export function StockRow({ symbol, name, sub, right }: { symbol: string; name: string; sub: ReactNode; right: ReactNode }) {
+export function StockRow({ symbol, name, sub, right, lead }: { symbol: string; name: string; sub: ReactNode; right: ReactNode; lead?: ReactNode }) {
   return (
     <li className="flex items-center justify-between gap-3 border-t border-border py-3 first:border-t-0">
-      <div className="min-w-0">
+      {lead}
+      <div className="min-w-0 flex-1">
         <Link href={`/stocks/${encodeURIComponent(symbol)}`} className="block truncate text-[15px] font-semibold hover:underline">
           {name}
         </Link>

@@ -10,4 +10,10 @@ export class QuotesController {
   get(@Query('symbols') symbols = '') {
     return this.quotes.get(symbols.split(','));
   }
+
+  /** 원/달러 환율 (마지막 종가). 미국·한국 잔고를 원으로 합칠 때 쓴다 */
+  @Get('fx')
+  fx() {
+    return this.quotes.fx();
+  }
 }
