@@ -97,13 +97,20 @@ export class SkillRunnerService {
    * 결과를 모아 저장하는 건 호출한 쪽 몫이다 (절대 규칙 9).
    */
   async exec(script: string, args: string[], timeoutSec = 120): Promise<string> {
-    const { stdout } = await run('python3', [script, ...args], {
-      cwd: repoRoot(),
-      timeout: timeoutSec * 1000,
-      maxBuffer: 32 * 1024 * 1024,
-      env: { ...process.env, ...(await this.sslEnv()) },
-    });
-    return stdout;
+    try {
+      const { stdout } = await run('python3', [script, ...args], {
+        cwd: repoRoot(),
+        timeout: timeoutSec * 1000,
+        maxBuffer: 32 * 1024 * 1024,
+        env: { ...process.env, ...(await this.sslEnv()) },
+      });
+      return stdout;
+    } catch (err) {
+      // ptr.py 같은 스크립트는 "찾은 게 없음"을 종료코드 1로 알린다. 화면 출력이 있으면 실패가 아니라 빈 결과다.
+      const e = err as { code?: number; stdout?: string };
+      if (e.code === 1 && e.stdout?.trim()) return e.stdout;
+      throw err;
+    }
   }
 
   /** 앞선 스킬이 하나도 없어서 돌릴 수 없을 때 기록만 남긴다 */
