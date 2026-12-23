@@ -67,18 +67,18 @@ TZ=Asia/Seoul
 | `prices_daily` | 화~토 13:30, 18:00(보충) | 보유·관심 종목과 섹터 ETF 11개·SPY의 2년치 일봉(야후) → `price_bars`. 장중 미완성 봉은 버림. 실패한 종목만 건너뜀 (구현됨, 2026-11-23) |
 | `earnings_calendar` | 화~토 13:30, 18:00(보충) | 실적 발표 일정: 전체 일정 1회 + 내 보유·관심·AI 보유 종목별 조회 → `calendar_events`. FMP 무료 플랜 한계는 `docs/skills.md` (구현됨, 2026-11-23) |
 | `stock_intel` | 화~토 13:30, 18:00(보충) | 내 보유·관심·AI 보유 종목 소식: trader-news(야후 헤드라인 + SEC 8-K, 제목에 종목이 나오는 것만) → `news_items`, trader-analyst(SEC 분기 실적) → `earnings_facts`, trader-pelosi(하원 의원 거래 신고 PDF, 최근 45일, 한 번에 40개) → `congress_docs`·`congress_trades`, 하원 의원 정당·지역구·상임위원회(unitedstates/congress-legislators 공개 JSON, 주 1회) → `congress_members`, 새 제목 Claude 번역·중요도 (구현됨, 2026-11-23) |
-| `commentary_daily` | 화~토 13:30, 18:00(보충), AI 다음 | Claude 해설 (`claude -p`, JSON 스키마 강제, 도구 끔, 금지 표현 검사): 시장 해설 3줄 + 왜 이런 날씨인가 3줄 → `commentaries`, AI 신호 한 줄 해설 → `ai_signals.commentKo`. 장 날짜마다 한 번. 하루 약 1만5천 토큰 (구현됨, 2026-11-23) |
+| `matrix` / `matrix_kr` | 미국: 화~토 13:30·18:00, 한국: 화~토 08:40·12:00 (`market_daily_kr` 다음) | 전 종목 일봉 묶음 → `data/matrix/*.bin` (커밋 안 함). AI 동물과 섹터 지도가 여기서 나온다. 미국은 야후 약 2,700종목을 최근 한 달치만 붙인다. 두더지 목록(사업보고서)도 여기서 (구현됨, 2026-12-23) |
 | `market_story` / `market_story_kr` | 미국: 화~토 13:30·18:00(일봉 다음), 한국: 화~토 08:40·12:00(KRX 다음) | 어제 시장에서 있었던 일. 업종별 시가총액 가중 등락(스크립트, `story/market-moves.ts`): 미국은 나스닥 스크리너(키 불필요) 전 종목 industry, 한국은 `kr_daily` + DART 업종 코드(KSIC 앞 2자리, `kr-sectors` 스킬). 크게 움직인 업종의 무슨 일·왜·출처는 Claude(WebSearch, JSON 스키마 강제) → `market_stories`. 장 날짜마다 한 번, Claude가 실패해도 숫자는 남는다 (구현됨, 2026-12-04) |
-| `ai_daily` | 화~토 13:30, 18:00(보충), 시장 날씨·일봉 다음 | AI 모의 계좌: 체결 → 청산 → 계좌 가치 → 후보 고르기(us-closes·kr_daily 종가 → vcp-screener·momentum-burst)·판단 → 내 종목 매도 신호 → 내 계좌 가치. 규칙은 `docs/ai-duel.md` (구현됨, 2026-11-23) |
+| `owl_daily` / `owl_daily_kr` | `market_story` 다음 | 부엉이: Claude가 다른 동물의 추천과 시장 소식을 읽고 하루 3개까지 고른다 → `crew_calls`. 도구 없음, 장 날짜마다 한 번, 실측 약 0.016달러어치 (구현됨, 2026-12-23) |
 | `krx_daily` | 화~토 08:40, 12:00(보충) | KRX 유가증권·코스닥 일별매매정보 전 종목 → `kr_daily` (원래 가격), 받아 본 날 → `krx_days`(휴장일 포함). 처음엔 2년(약 1,000번 호출), 그 뒤 하루 2번. 끝나면 한국 보유·관심 종목 수정 일봉 → `price_bars` (구현됨, 2026-12-02) |
 | `market_daily_kr` | `krx_daily` 다음 | `kr_daily`로 한국 상승추세 비율·오른·내린 종목 수·날씨 계산 → `market_snapshots(market=kr)`. 계산되는 날 전부(약 300일)를 매번 다시 쓴다 (구현됨, 2026-12-02) |
-| `ai_daily_kr` | `market_daily_kr` 다음 | 한국 AI 모의 계좌 v1·v2. trader-kr-scanner 스캔, 호가 단위, 수수료·거래세, 코스피 200 비교. 규칙은 `docs/ai-duel.md` (구현됨, 2026-12-02) |
+| (멈춤) `ai_daily`, `ai_daily_kr`, `commentary_daily` | 예약 안 함 | 예전 AI 대결과 시장 해설. 2026-12-23부터 예약에서 뺐다. `job` 명령으로는 돌아간다 |
 | `prices_daily_kr` | 월~금 16:30 | 한국 보유·관심 종목: KRX 수정 일봉 + KRX 자료가 오기 전 그날 봉만 야후로 덧붙임 (다음 날 아침 `krx_daily`가 KRX 값으로 바꿈) |
 | `symbols_weekly` | 일 09:00 | 종목 목록(Nasdaq Trader + 한투 마스터 한글명) 갱신. 약 1만 1,800개, 한글명 약 5,900개. 사용자 별칭은 유지. SEC 티커·CIK는 Phase 3에서 `SEC_USER_AGENT`와 함께 (구현됨, 2026-11-23) |
 
 - 2026-11-01 서머타임 종료 이후 정규장은 한국 시간 23:30~06:00. 서머타임 기간엔 1시간 앞당겨진다. 실행 시각은 장 마감 기준으로 계산한다.
 - 미국장 휴장 다음 날 아침엔 새 결과가 없음을 표시한다(④ trader-alerts에 NYSE 2026·2027 휴장일 데이터가 있다).
-- 워커는 10분마다 "가장 최근 실행 시각 이후 성공한 실행이 있나"를 확인해 놓친 실행을 보충한다(시작 직후 포함). 한 시각에 3번 실패하면 다음 시각까지 멈춘다.
+- 워커는 10분마다 "가장 최근 실행 시각 이후 성공한 실행이 있나"를 확인해 놓친 실행을 보충한다(시작 직후 포함). 세 번 실패하면 한 시간 간격으로, 한 시각에 최대 8번까지 다시 한다. 맥이 뚜껑을 닫고 잠깐씩 깨는 동안에는 시작하지 않고, 45초 넘게 깨어 있을 때 밀린 것을 바로 돌린다 (2026-12-23)
 
 ## 백엔드 서비스
 
@@ -118,7 +118,8 @@ Claude CLI 플래그(`-p`, `--output-format json`, `--json-schema`, `--allowedTo
 | | `trades` | 샀음·팔았음 기록, 실현 손익 | 기록 |
 | | `my_equity` | 날짜별 내 계좌 가치 | `ai_daily` |
 | | `settings` | 키-값 (총 투자금 등) | 설정 |
-| AI 대결 | `ai_accounts` | 모의 계좌 (시장 us·kr, 규칙 버전 v1·v2, 시작 자금, 현금, 마지막 처리일) | `ai_daily`, `ai_daily_kr` |
+| AI 동물 | `crew_calls` | 부엉이가 날마다 고른 종목과 이유, 토큰. 다른 동물은 저장하지 않고 일봉에서 다시 계산한다 (`docs/crew.md`) | `owl_daily`, `owl_daily_kr` |
+| AI 대결 (멈춤) | `ai_accounts` | 모의 계좌 (시장 us·kr, 규칙 버전 v1·v2, 시작 자금, 현금, 마지막 처리일) | `ai_daily`, `ai_daily_kr` |
 | | `ai_signals` | 계좌 × 날짜 × 종목 × 방향 신호, 체크리스트 jsonb, 조건부 매수가·최고 매수가(`limitPrice`)·손절가·목표가·수량·스킬 점수(`score`), Claude 해설 | `ai_daily`, `commentary_daily` |
 | | `ai_positions` | 모의 포지션 (진입·청산·사유·손익, 본전 보호, 처음 수량 `initialShares`·일부 매도 `partials` jsonb·그 손익 `partialPnl`) | `ai_daily` |
 | | `ai_equity` | 계좌 × 날짜 계좌 가치 | `ai_daily` |
@@ -129,12 +130,16 @@ Claude CLI 플래그(`-p`, `--output-format json`, `--json-schema`, `--allowedTo
 
 ## API
 
-홈은 모드별로 묶음 엔드포인트 하나만 호출한다.
+`GET /home`은 이제 시장 소식(`story`)과 내 종목 소식에만 쓴다.
 
 | 화면 | 엔드포인트 | React Query 키 |
 | --- | --- | --- |
 | 기준 시각 배지 | `GET /runs/latest` | `['runs','latest']` (분석 중일 때만 30초 폴링) |
 | 홈 | `GET /home`, 한국 날씨·흐름은 `GET /home?market=kr` | `['home', market]` |
+| AI 동물 | `GET /crew?market=`, `GET /crew/:id?market=`, `PUT /crew/follow` | `['crew', market]`, `['crew', market, 'ai', id]` |
+| 이 종목을 든 동물 | `GET /crew/stocks/:symbol` | `['crew', 'stock', symbol]` |
+| 눈 훈련 | `GET /crew/quiz?market=`, `POST /crew/quiz` (저장 없는 채점) | `['quiz', market, round]` |
+| 섹터 지도 | `GET /board?market=`, `GET /board/sector?name=&market=` | `['board', market]`, `['board', market, name]` |
 | 검색 | `GET /symbols/search?q=` | `['symbols', q]` |
 | 내 종목 | `GET /my`, `POST /watchlist`, `PATCH /holdings/:symbol`, `DELETE /watchlist/:symbol` | `['my']` |
 | 손절가 제안 | `GET /holdings/:symbol/stop-options` | `['stop-options', symbol]` |
@@ -143,7 +148,6 @@ Claude CLI 플래그(`-p`, `--output-format json`, `--json-schema`, `--allowedTo
 | 환율 | `GET /quotes/fx` (원/달러 마지막 종가, 야후 KRW=X, 서버 캐시 1시간. 실패하면 `usdKrw` null) | `['fx']` (1시간) |
 | 깊게 분석 | `POST /stocks/:symbol/deep-dive` → `{jobId}`, `GET /jobs/:id` | `['job', id]` |
 | 매매 기록 | `POST /decisions`, `GET /decisions` | `['decisions']` |
-| 섹터 | `GET /sectors?date=` | `['sectors', date]` |
 | 수동 실행 | `POST /runs/:kind`, `GET /runs` | `['runs']` |
 
 데이터는 하루 두 번 바뀌므로 staleTime 5분, 화면 복귀 시 재조회.

@@ -32,8 +32,8 @@ const RANGES = [
 
 /** 이동평균선: 단기 → 장기로 갈수록 옅게 (같은 회색 계열의 밝기만 바꾼다) */
 const MAS = [
-  { n: 50, color: "--color-text-secondary", label: "50일선" },
-  { n: 200, color: "--color-mist", label: "200일선" },
+  { n: 50, color: "--color-text-secondary", label: "50일 평균" },
+  { n: 200, color: "--color-mist", label: "200일 평균" },
 ] as const;
 
 /** 차트 라이브러리는 color-mix()를 못 읽는다. #RRGGBB → rgba */
@@ -56,7 +56,7 @@ function sma(bars: PriceBarRow[], n: number) {
 }
 
 /**
- * 종목 상세 차트: 일봉(정규장 종가 기준) + 거래량 + 50·200일선, 그 위에 계획 가격선(평단·손절가·조건부 매수가·VCP 피벗 등).
+ * 종목 상세 차트: 일봉(정규장 종가 기준) + 거래량 + 50·200일 평균, 그 위에 내 가격선(산 값·이 밑이면 팔기·목표).
  * 가격선마다 오른쪽 축에 이름표가 붙어 색만으로 구분하지 않는다
  */
 export function PlanChart({
@@ -73,7 +73,7 @@ export function PlanChart({
   const box = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const [range, setRange] = useState<(typeof RANGES)[number]["key"]>("6m");
-  const [showLevels, setShowLevels] = useState(true);
+  const [showLevels, setShowLevels] = useState(false);
   const [hover, setHover] = useState<PriceBarRow | null>(null);
 
   useEffect(() => {
@@ -186,7 +186,7 @@ export function PlanChart({
         <p className="min-h-5 text-[13px] text-text-secondary tabular-nums" aria-live="polite">
           {shown && (
             <>
-              <span className="text-text">{shown.date}</span> 시 {money(shown.open, market)} 고 {money(shown.high, market)} 저 {money(shown.low, market)} 종{" "}
+              <span className="text-text">{shown.date}</span> 가장 높을 때 {money(shown.high, market)}, 낮을 때 {money(shown.low, market)}, 끝날 때{" "}
               <span className="font-semibold text-text">{money(shown.close, market)}</span>
             </>
           )}
@@ -235,7 +235,7 @@ export function PlanChart({
               />
               <span className="h-0 w-4 border-t-2 border-dotted border-up" aria-hidden />
               <span className="h-0 w-4 border-t-2 border-dotted border-down" aria-hidden />
-              지지·저항 {levels.length}개
+              자주 멈췄던 가격 {levels.length}개
             </label>
           </li>
         )}

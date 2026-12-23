@@ -3,6 +3,8 @@ import { AppController } from './app.controller.js';
 import { AiController } from './ai/ai.controller.js';
 import { AiService } from './ai/ai.service.js';
 import { AppService } from './app.service.js';
+import { BoardService } from './crew/board.service.js';
+import { BoardController, CrewController } from './crew/crew.controller.js';
 import { HomeController } from './home/home.controller.js';
 import { HomeService } from './home/home.service.js';
 import { JobsModule } from './jobs/jobs.module.js';
@@ -19,7 +21,7 @@ import { StockReportService } from './stock/stock-report.service.js';
 
 @Module({
   imports: [PrismaModule, JobsModule],
-  controllers: [AiController, AppController, HomeController, MyController, QuotesController, RunsController, SectorsController, StockReportController],
-  providers: [AiService, AppService, HomeService, MyService, QuotesService, SectorsService, StockReportService],
+  controllers: [AiController, AppController, BoardController, CrewController, HomeController, MyController, QuotesController, RunsController, SectorsController, StockReportController],
+  providers: [AiService, AppService, BoardService, HomeService, MyService, QuotesService, SectorsService, StockReportService],
 })
 export class AppModule {}

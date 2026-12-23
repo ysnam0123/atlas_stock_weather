@@ -11,6 +11,9 @@ export const KRX_DAILY = 'krx_daily';
  * 처음 한 번은 약 1,000번 부르고(하루 한도 10,000), 그 뒤로는 하루에 2번씩만 부른다.
  */
 const BACKFILL_DAYS = 760;
+/** 훈련장(lab)용 과거: 2022년 하락장과 그 앞 200일선 준비 기간까지 약 5년. 처음 한 번만 받는다 (약 1,600번 호출) */
+export const KRX_HISTORY = 'krx_history';
+const HISTORY_DAYS = 1_900;
 /** KRX 응답이 한 번에 2~3초 걸려서 여러 날을 동시에 받는다 (krxdata.py WORKERS와 같다) */
 const WORKERS = 6;
 
@@ -31,15 +34,20 @@ export class KrxDailyJob {
     private readonly prices: PricesService,
   ) {}
 
-  async run() {
+  /** 훈련장이 쓸 5년치를 채운다. 이미 받은 날은 건너뛴다 */
+  runHistory() {
+    return this.run(HISTORY_DAYS);
+  }
+
+  async run(backfillDays = BACKFILL_DAYS) {
     const run = await this.prisma.run.create({ data: { kind: KRX_DAILY, market: 'kr' } });
     const started = Date.now();
     const key = process.env.KRX_API_KEY?.trim();
     if (!key) return this.finish(run.id, started, 'failed', 'KRX_API_KEY가 .env에 없습니다', null);
 
-    const since = new Date(Date.now() - BACKFILL_DAYS * 86_400_000);
+    const since = new Date(Date.now() - backfillDays * 86_400_000);
     const known = await this.prisma.krxDay.findMany({ where: { date: { gte: since } }, select: { date: true } });
-    const pending = krxPendingDays(new Date(), new Set(known.map((k) => k.date.toISOString().slice(0, 10))), BACKFILL_DAYS);
+    const pending = krxPendingDays(new Date(), new Set(known.map((k) => k.date.toISOString().slice(0, 10))), backfillDays);
     this.logger.log(`받을 날 ${pending.length}일 (${pending[0] ?? '-'} ~ ${pending[pending.length - 1] ?? '-'})`);
 
     const fetched: string[] = [];

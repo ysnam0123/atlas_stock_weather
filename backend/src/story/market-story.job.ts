@@ -13,7 +13,7 @@ import { groupMoves, MOVE_RULES, type MarketMoves, nasdaqMoves, type NasdaqRow, 
 export const MARKET_STORY = 'market_story';
 export const MARKET_STORY_KR = 'market_story_kr';
 
-const NASDAQ_SCREENER = 'https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&offset=0&download=true';
+export const NASDAQ_SCREENER = 'https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&offset=0&download=true';
 /** 한국 업종 등락에 넣는 종목: 보통주, 시가총액 1,000억 원 이상 */
 const KR_MIN_CAP = 100e9;
 const BENCHMARK = { us: { symbol: 'SPY', name: 'S&P 500' }, kr: { symbol: '069500', name: '코스피 200' } } as const;
@@ -32,7 +32,7 @@ const SYSTEM = `너는 Atlas의 시장 기자다. 바쁜 직장인이 "어제 �
 - 숫자는 입력에 있는 것만 쓴다. 지어내지 않는다.
 - 이유는 검색으로 확인한 사실만. 찾지 못했으면 why에 "뚜렷한 이유를 찾지 못했어요"라고 쓰고 sources는 빈 배열.
 - 앞으로 오를지 내릴지 말하지 않는다. 확률, 전망, 예보 같은 말을 쓰지 않는다. 사라·팔라고 하지 않는다.
-- 말투는 "~예요", "~했어요". 전문 용어는 풀어 쓴다.
+- 말투는 "~예요", "~했어요". 읽는 사람은 주식을 전혀 모른다. 전문 용어는 풀어 쓴다. 한자(美, 中 등)를 쓰지 않고 미국, 중국처럼 한글로 쓴다.
 - summary: 그날 시장을 한 문장(40자 안팎).
 - items: 입력의 up·down 업종 중 움직임이 크고 이야기거리가 있는 것 2~4개. id는 입력 업종 id 그대로.
   topic: 업종을 한국어로 짧게 (예: 반도체, 2차전지, 은행). 미국 업종 이름도 한국어로.

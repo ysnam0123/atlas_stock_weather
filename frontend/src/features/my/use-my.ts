@@ -74,15 +74,6 @@ export function useRemoveHolding() {
   });
 }
 
-/** 총 투자금 저장. null이면 지운다 */
-export function useSaveCapital() {
-  const done = useInvalidate();
-  return useMutation({
-    mutationFn: (capital: number | null) => api.put<{ capital: number | null }>("/settings", { capital }),
-    onSuccess: done,
-  });
-}
-
 /** 종목 소식 (뉴스·공시, 분기 실적, 의원 거래). 시트를 열 때만 받는다 */
 export function useStockIntel(symbol: string | null) {
   return useQuery({

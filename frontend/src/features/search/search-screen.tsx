@@ -16,8 +16,8 @@ export function SearchScreen() {
   const addWatch = useAddWatch();
 
   return (
-    <div className="space-y-4 pt-2 lg:space-y-5 lg:p-5 lg:pl-0">
-      <div className={`${PANEL} lg:p-8`}>
+    <div className="flex flex-col gap-4 pt-1">
+      <div className={PANEL}>
         <h1 className="text-[24px] font-semibold tracking-[-0.02em]">종목 검색</h1>
         <label className="relative mt-4 block">
           <span className="sr-only">티커, 영문명, 한글명</span>
@@ -31,7 +31,7 @@ export function SearchScreen() {
             className="min-h-12 w-full rounded-2xl border border-border bg-surface pl-11 pr-4 text-[16px] outline-none focus:border-primary focus:bg-surface-raised"
           />
         </label>
-        <p className="mt-2 text-[13px] text-text-muted">미국 주식·ETF 약 1만 2천 개와 코스피·코스닥 약 3,900개. 미국 종목 한글명은 한국투자증권 종목 마스터 기준이에요.</p>
+        <p className="mt-2 text-[13px] text-text-muted">한국과 미국 주식을 이름이나 종목 번호로 찾아요.</p>
       </div>
 
       {q.trim() && (
@@ -92,7 +92,7 @@ function ResultRow({
       </Link>
       {hit.tracked ? (
         <span className="shrink-0 rounded-full bg-surface px-3 py-1.5 text-[13px] text-text-secondary">
-          {hit.tracked === "holding" ? "보유 중" : "관심 중"}
+          {hit.tracked === "holding" ? "갖고 있어요" : "지켜보는 중"}
         </span>
       ) : (
         <span className="flex shrink-0 gap-1.5">
@@ -102,14 +102,14 @@ function ResultRow({
             onClick={onWatch}
             className="pressable min-h-10 rounded-full bg-surface px-3.5 text-[14px] font-medium hover:bg-border disabled:opacity-50"
           >
-            관심
+            지켜보기
           </button>
           <button
             type="button"
             onClick={onHold}
             className="pressable min-h-10 rounded-full bg-primary px-3.5 text-[14px] font-medium text-white hover:bg-primary-hover"
           >
-            보유
+            샀어요
           </button>
         </span>
       )}

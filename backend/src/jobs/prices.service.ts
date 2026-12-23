@@ -12,6 +12,9 @@ export const PRICES_DAILY_KR = 'prices_daily_kr';
 /** 야후에 한꺼번에 몰아 요청하지 않도록 종목 사이에 둔다 */
 const GAP_MS = 400;
 
+/** price_bars에 두는 한국 일봉 길이. kr_daily에는 훈련장용 5년치가 있지만 스킬 입력은 2년으로 고정한다 */
+const KR_BARS_DAYS = 760;
+
 const day = (d: string) => new Date(`${d}T00:00:00Z`);
 
 /**
@@ -98,7 +101,7 @@ export class PricesService {
     for (const symbol of symbols) {
       try {
         const raw = await this.prisma.krDaily.findMany({
-          where: { symbol },
+          where: { symbol, date: { gte: new Date(Date.now() - KR_BARS_DAYS * 86_400_000) } },
           orderBy: { date: 'asc' },
           select: { date: true, open: true, high: true, low: true, close: true, change: true, volume: true },
         });

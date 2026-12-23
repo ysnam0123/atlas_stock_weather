@@ -1,5 +1,6 @@
-import { RecordsScreen } from "@/features/records/records-screen";
+import { redirect } from "next/navigation";
 
+/** 매매 기록은 내 종목 화면에 합쳤다 (2026-12-23) */
 export default function RecordsPage() {
-  return <RecordsScreen />;
+  redirect("/my#records");
 }

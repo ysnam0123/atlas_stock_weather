@@ -672,3 +672,246 @@ export interface QuotesResponse {
   /** 토스 호출이 실패하면 이유. 화면은 종가로 돌아간다 */
   error: string | null;
 }
+
+
+// ── AI 모의 계좌 (docs/crew.md) ──────────────────────────────
+
+export type CrewId = "cheetah" | "eagle" | "fox" | "frog" | "horse" | "goat" | "turtle" | "mole" | "meerkat" | "sloth" | "owl";
+
+/** 파는 이유. 화면 글자는 features/crew/labels.ts */
+export type CrewExit = "stop" | "trail" | "profit" | "spike" | "noFollow" | "time" | "mean" | "rain" | "swap" | "timing" | "choice" | "delisted";
+
+/** 수익률 %. w1 = 5거래일, m1 = 21, m3 = 63, ytd = 시작한 날부터. 기간보다 늦게 시작했으면 null */
+export interface CrewReturns {
+  w1: number | null;
+  m1: number | null;
+  m3: number | null;
+  ytd: number;
+}
+
+export interface CrewTick {
+  symbol: string;
+  name: string;
+  /** 판 종목이면 끝난 수익률, 들고 있으면 지금 수익률 % */
+  ret: number | null;
+  reason: CrewExit | null;
+}
+
+export interface CrewAi {
+  id: CrewId;
+  name: string;
+  /** 1 아주 안전 ~ 5 아주 과감 */
+  risk: 1 | 2 | 3 | 4 | 5;
+  tag: string;
+  line: string;
+  buys: string;
+  sells: string;
+  pace: string;
+  source: string;
+  startedAt: string | null;
+  returns: CrewReturns;
+  /** 시작한 뒤 가장 크게 빠졌을 때 % */
+  mdd: number;
+  trades: number;
+  winRate: number | null;
+  holdings: number;
+  /** 현금 비중 % */
+  cash: number;
+  /** CrewResponse.dates와 같은 길이. 시작한 날 = 0 (%). 시작 전은 null */
+  curve: (number | null)[];
+  /** 마지막 장에서 실제로 산 것과 판 것 */
+  bought: CrewTick[];
+  sold: CrewTick[];
+  /** 다음 거래일 시가에 할 일 */
+  next: { buys: CrewTick[]; sells: CrewTick[]; /** 시장 때문에 쉬는 중 */ closed: boolean };
+  /** 많이 번 순 */
+  top: CrewTick[];
+}
+
+/** AI가 고른 종목 하나 */
+export interface CrewPick {
+  symbol: string;
+  name: string;
+  close: number;
+  changePct: number | null;
+  spark: number[];
+  by: CrewId[];
+  /** next: 다음 거래일 시가에 산다, today: 마지막 장 시가에 샀다 */
+  when: "next" | "today";
+  why: string;
+  stop: number | null;
+}
+
+export interface CrewShared {
+  symbol: string;
+  name: string;
+  close: number;
+  changePct: number | null;
+  spark: number[];
+  by: CrewId[];
+}
+
+export interface CrewMine {
+  symbol: string;
+  name: string;
+  close: number;
+  ret: number;
+  by: CrewId[];
+  /** AI들이 흔히 쓰는 손절선(산 값 −8%) 아래로 내려왔으면 그 가격 */
+  brokenStop: number | null;
+}
+
+export interface CrewFollow {
+  id: CrewId;
+  /** 따라 하는 돈 (그 시장 통화) */
+  budget: number;
+}
+
+export interface CrewResponse {
+  market: Market;
+  ready: boolean;
+  asOf: string | null;
+  /** 다음 거래일 시가 시각 (ISO). AI들이 계획대로 사고파는 때 */
+  nextOpen: string | null;
+  weather: MarketCondition | null;
+  /** 오르는 흐름에 있는 종목 비율 0~1 */
+  breadth: number | null;
+  index: { label: string; changePct: number | null; returns: CrewReturns; curve: number[] } | null;
+  dates: string[];
+  ais: CrewAi[];
+  picks: CrewPick[];
+  /** 여러 AI가 같이 들고 있는 종목 */
+  shared: CrewShared[];
+  mine: CrewMine[];
+  follow: CrewFollow | null;
+  /** 부엉이의 오늘 생각 */
+  owlNote: { date: string; text: string } | null;
+}
+
+export interface CrewPosition {
+  symbol: string;
+  name: string;
+  entryDate: string;
+  entry: number;
+  close: number;
+  ret: number;
+  /** 계좌에서 차지하는 비중 % */
+  weight: number;
+  stop: number | null;
+}
+
+export interface CrewClosed {
+  symbol: string;
+  name: string;
+  entryDate: string;
+  exitDate: string;
+  entry: number;
+  exit: number;
+  ret: number;
+  reason: CrewExit;
+}
+
+export interface CrewOrder {
+  symbol: string;
+  name: string;
+  close: number;
+  stop: number | null;
+  why: string;
+}
+
+export interface CrewDetail {
+  market: Market;
+  asOf: string;
+  nextOpen: string;
+  ai: CrewAi;
+  /** 돈을 몇 칸으로 나누나. 따라 살 수량 = 돈 ÷ slots ÷ 가격 */
+  slots: number;
+  index: { label: string; returns: CrewReturns; mdd: number; curve: number[] };
+  dates: string[];
+  positions: CrewPosition[];
+  closed: CrewClosed[];
+  orders: { buys: CrewOrder[]; sells: (CrewOrder & { ret: number })[] };
+  months: { month: string; ai: number; index: number }[];
+  notes: { date: string; text: string }[];
+}
+
+/** 종목 하나를 AI들이 어떻게 하고 있나 */
+export interface CrewStance {
+  id: CrewId;
+  name: string;
+  state: "hold" | "buy" | "sell" | "sold" | "none";
+  ret: number | null;
+  /** 들고 있으면 산 날, 팔았으면 판 날 */
+  date: string | null;
+  reason: CrewExit | null;
+}
+export interface CrewStock {
+  symbol: string;
+  asOf: string | null;
+  sector: string | null;
+  stances: CrewStance[];
+}
+
+// ── 섹터 지도 ──────────────────────────────
+
+export type BoardPeriod = "d1" | "w1" | "m1" | "m3";
+export type BoardChange = Record<BoardPeriod, number | null>;
+
+export interface BoardStock {
+  symbol: string;
+  name: string;
+  cap: number;
+  close: number;
+  change: BoardChange;
+  /** 들고 있는 AI */
+  by: CrewId[];
+}
+export interface BoardSector {
+  name: string;
+  cap: number;
+  count: number;
+  up: number;
+  down: number;
+  change: BoardChange;
+  /** 시가총액 큰 순. 지도에서는 앞의 몇 개만, 섹터 하나를 부르면 전부 */
+  stocks: BoardStock[];
+}
+export interface BoardResponse {
+  market: Market;
+  asOf: string | null;
+  index: { label: string; change: BoardChange } | null;
+  advancers: number;
+  decliners: number;
+  sectors: BoardSector[];
+}
+export interface BoardSectorResponse extends BoardSector {
+  market: Market;
+  asOf: string;
+}
+
+// ── 눈 훈련 ──────────────────────────────
+
+/** 시작 가격 = 100으로 맞춘 봉 */
+export interface QuizBar {
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number;
+}
+export interface Quiz {
+  token: string;
+  /** 이 자리를 고른 AI */
+  ai: CrewId;
+  bars: QuizBar[];
+  stop: number;
+}
+export interface QuizAnswer {
+  symbol: string;
+  name: string;
+  signalDate: string;
+  after: QuizBar[];
+  exitIndex: number | null;
+  ret: number;
+  reason: CrewExit | null;
+}

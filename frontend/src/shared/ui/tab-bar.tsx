@@ -9,14 +9,14 @@ export function TabBar() {
   return <TabBarView pathname={pathname} />;
 }
 
-/** usePathname이 아직 없을 때(프리렌더)도 같은 모양을 보여준다. 데스크톱에서는 사이드바가 대신한다 */
+/** usePathname이 아직 없을 때(프리렌더)도 같은 모양을 보여준다. 640px부터는 왼쪽 메뉴가 대신한다 */
 export function TabBarView({ pathname }: { pathname: string | null }) {
   return (
     <nav
       aria-label="주요 화면"
-      className="glass fixed inset-x-0 bottom-[max(16px,env(safe-area-inset-bottom))] mx-auto flex w-fit gap-1 rounded-[32px] p-1.5 lg:hidden"
+      className="glass fixed inset-x-0 bottom-[max(16px,env(safe-area-inset-bottom))] mx-auto flex w-fit gap-1 rounded-[32px] p-1.5 sm:hidden"
     >
-      {NAV.map(({ href, label, short, icon: Icon }) => {
+      {NAV.map(({ href, label, icon: Icon }) => {
         const active = isActive(pathname, href);
         return (
           <Link
@@ -28,7 +28,7 @@ export function TabBarView({ pathname }: { pathname: string | null }) {
             }`}
           >
             <Icon size={21} strokeWidth={active ? 2.2 : 1.8} aria-hidden />
-            {short ?? label}
+            {label}
           </Link>
         );
       })}

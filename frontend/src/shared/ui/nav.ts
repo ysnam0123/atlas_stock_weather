@@ -1,36 +1,19 @@
-import { CloudSun, House, NotebookPen, Star, Swords, type LucideIcon } from "lucide-react";
+import { Eye, House, LayoutDashboard, PawPrint, Wallet, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
   label: string;
-  /** 모바일 탭바는 자리가 좁아 짧은 이름 */
-  short?: string;
   icon: LucideIcon;
 }
 
-/** 데스크톱 사이드바는 묶음 이름과 함께, 모바일 탭바는 순서대로 펼쳐서 쓴다 */
-export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
-  {
-    label: "브리핑",
-    items: [
-      { href: "/", label: "홈", icon: House },
-      { href: "/market", label: "시장", icon: CloudSun },
-    ],
-  },
-  {
-    label: "내 투자",
-    items: [
-      { href: "/my", label: "내 종목", icon: Star },
-      { href: "/ai", label: "AI 대결", short: "AI", icon: Swords },
-      { href: "/records", label: "기록", icon: NotebookPen },
-    ],
-  },
+/** 화면 다섯 개 (2026-12-23 다시 개편). 휴대폰은 아래 탭바, 그보다 넓으면 왼쪽 메뉴 */
+export const NAV: NavItem[] = [
+  { href: "/", label: "오늘", icon: House },
+  { href: "/ai", label: "AI 동물", icon: PawPrint },
+  { href: "/market", label: "시장", icon: LayoutDashboard },
+  { href: "/my", label: "내 종목", icon: Wallet },
+  { href: "/quiz", label: "눈 훈련", icon: Eye },
 ];
-
-/** 모바일 탭바 순서 (5개) */
-export const NAV: NavItem[] = ["/", "/market", "/ai", "/my", "/records"].map(
-  (href) => NAV_GROUPS.flatMap((g) => g.items).find((i) => i.href === href)!,
-);
 
 export function isActive(pathname: string | null, href: string) {
   if (pathname == null) return false;

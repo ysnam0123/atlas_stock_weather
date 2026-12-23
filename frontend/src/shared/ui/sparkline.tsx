@@ -1,5 +1,5 @@
 /**
- * 작은 선 그래프 (축 없음). 끝점에 주황 점, guide가 있으면 점선 기준선.
+ * 작은 선 그래프 (축 없음). 끝점에 점, guide가 있으면 점선 기준선. color를 주면 선과 점을 그 색으로 (AI 동물 색).
  * 값이 2개 미만이면 그리지 않는다.
  */
 export function Sparkline({
@@ -9,6 +9,7 @@ export function Sparkline({
   min = Math.min(...values),
   max = Math.max(...values),
   className = "h-11",
+  color,
 }: {
   values: number[];
   guide?: number | null;
@@ -17,6 +18,7 @@ export function Sparkline({
   min?: number;
   max?: number;
   className?: string;
+  color?: string;
 }) {
   if (values.length < 2) return null;
   const W = 300;
@@ -30,9 +32,9 @@ export function Sparkline({
     <div role="img" aria-label={label} className={`relative ${className}`}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden className="block size-full overflow-visible">
         {guide != null && <line x1="0" x2={W} y1={y(guide)} y2={y(guide)} className="stroke-text-faint/50" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
-        <polyline points={points} fill="none" className="stroke-text-faint" strokeWidth="1.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <polyline points={points} fill="none" className="stroke-text-faint" style={{ stroke: color }} strokeWidth={color ? 2 : 1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </svg>
-      <span aria-hidden className="absolute right-0 size-2 translate-x-1/2 -translate-y-1/2 rounded-full bg-primary" style={{ top: `${(y(last) / H) * 100}%` }} />
+      <span aria-hidden className="absolute right-0 size-2 translate-x-1/2 -translate-y-1/2 rounded-full bg-primary" style={{ top: `${(y(last) / H) * 100}%`, background: color }} />
     </div>
   );
 }

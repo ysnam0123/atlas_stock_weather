@@ -25,7 +25,7 @@ export function Segmented<T extends string>({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(o.value)}
-            className={`pressable min-h-9 flex-1 rounded-full px-4 text-[14px] ${
+            className={`pressable min-h-9 flex-1 whitespace-nowrap rounded-full px-4 text-[14px] ${
               active ? "bg-surface-raised font-semibold text-text shadow-[0_1px_3px_rgb(23_24_26/0.1)]" : "text-text-secondary"
             }`}
           >

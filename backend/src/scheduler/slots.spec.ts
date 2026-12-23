@@ -1,4 +1,4 @@
-import { latestDueSlot, nextSlot, type Slot } from './slots.js';
+import { latestDueSlot, nextSlot, type Slot, type Attempt, shouldRun } from './slots.js';
 import { isUsTradingDay, lastNightHoliday, usSessionBefore } from './us-market-calendar.js';
 
 // 화~토 13:30, 18:00 KST
@@ -52,5 +52,26 @@ describe('휴장일 건너뛰기', () => {
     expect(lastNightHoliday(kst('2026-11-25T09:00:00'))).toBeNull();
     // 월요일 아침의 어젯밤은 일요일이라 휴장이 아니라 주말
     expect(lastNightHoliday(kst('2026-11-30T09:00:00'))).toBeNull();
+  });
+});
+
+describe('다시 시도', () => {
+  const now = new Date('2026-12-23T10:00:00Z');
+  const ago = (min: number, status: Attempt['status'] = 'failed'): Attempt => ({ status, startedAt: new Date(now.getTime() - min * 60_000) });
+
+  it('세 번까지는 바로, 그 뒤로는 한 시간마다 다시 한다 (맥이 자다 깨며 세 번을 다 써도 포기하지 않는다)', () => {
+    expect(shouldRun([], now)).toBe(true);
+    expect(shouldRun([ago(20), ago(10)], now)).toBe(true);
+    expect(shouldRun([ago(30), ago(20), ago(10)], now)).toBe(false);
+    expect(shouldRun([ago(90), ago(80), ago(70)], now)).toBe(true);
+    expect(shouldRun(Array.from({ length: 8 }, () => ago(500)), now)).toBe(false);
+  });
+
+  it('성공했거나 도는 중이면 하지 않는다. 일부만 됐으면 한 시간 뒤 두 번까지 더 한다', () => {
+    expect(shouldRun([ago(300), ago(200, 'success')], now)).toBe(false);
+    expect(shouldRun([ago(5, 'running')], now)).toBe(false);
+    expect(shouldRun([ago(30, 'partial')], now)).toBe(false);
+    expect(shouldRun([ago(70, 'partial')], now)).toBe(true);
+    expect(shouldRun([ago(400, 'partial'), ago(300, 'partial'), ago(200, 'partial')], now)).toBe(false);
   });
 });

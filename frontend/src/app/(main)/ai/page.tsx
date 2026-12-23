@@ -1,5 +1,5 @@
-import { AiScreen } from "@/features/ai/ai-screen";
+import { CrewScreen } from "@/features/crew/crew-screen";
 
 export default function AiPage() {
-  return <AiScreen />;
+  return <CrewScreen />;
 }

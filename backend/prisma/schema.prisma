@@ -517,3 +517,26 @@ model StockReport {
   @@index([symbol, createdAt])
   @@map("stock_reports")
 }
+
+// ── AI 모의 계좌 (docs/crew.md, 2026-12-23) ──────────────────────────────
+// 계좌 상태는 저장하지 않는다. 규칙 AI는 일봉에서, 부엉이는 아래 기록에서 처음부터 다시 계산한다.
+
+/// 부엉이(Claude)가 그날 밤 고른 것. 다음 거래일 시가에 모의로 사고판다
+model CrewCall {
+  id           String   @id @default(uuid())
+  market       Market
+  tradeDate    DateTime @db.Date
+  /// [{ symbol, why }]
+  buys         Json
+  sells        Json
+  /// 오늘 무슨 생각을 했는지 한두 문장
+  note         String
+  model        String?
+  inputTokens  Int?
+  outputTokens Int?
+  costUsd      Float?
+  createdAt    DateTime @default(now()) @db.Timestamptz
+
+  @@unique([market, tradeDate])
+  @@map("crew_calls")
+}

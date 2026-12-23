@@ -1,7 +1,7 @@
 "use client";
 
 import type { MyHolding, MyWatchItem } from "@atlas/contracts";
-import { ChevronRight, Newspaper, Plus, X } from "lucide-react";
+import { Newspaper, Pencil, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { SectionTitle } from "@/shared/ui/section-title";
@@ -11,6 +11,7 @@ import { displayName, money } from "@/shared/lib/format";
 import { PriceBlock } from "@/shared/ui/stock-parts";
 import { STOP_TONE_CLASS, stopStatus } from "./format";
 import { HoldingSheet, type SheetTarget } from "./holding-sheet";
+import { TradeLog } from "./trade-log";
 import { type InfoTarget, StockInfoSheet } from "./stock-info-sheet";
 import { useMy, useRemoveWatch } from "./use-my";
 
@@ -22,20 +23,17 @@ export function MyScreen() {
   const [info, setInfo] = useState<InfoTarget | null>(null);
 
   return (
-    <div className="space-y-4 pt-2 lg:space-y-5 lg:p-5 lg:pl-0">
-      <div className={`${PANEL} flex items-center justify-between gap-3 lg:p-8`}>
-        <div>
+    <div className="flex flex-col gap-4">
+      <header className="flex items-center justify-between gap-3 pt-1 pb-3">
+        <div className="flex flex-wrap items-baseline gap-x-3">
           <h1 className="text-[24px] font-semibold tracking-[-0.02em]">내 종목</h1>
-          <p className="mt-1 text-[14px] text-text-secondary">가격은 토스증권 실시간이에요. 손절 판단은 정규장 종가로 해요.</p>
+          <p className="text-[13px] text-text-muted">가격은 토스증권 실시간</p>
         </div>
-        <Link
-          href="/search"
-          className="pressable inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-primary px-5 text-[15px] font-medium text-white hover:bg-primary-hover"
-        >
+        <Link href="/search" className="pressable inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-primary px-5 text-[15px] font-medium text-white hover:bg-primary-hover">
           <Plus size={18} aria-hidden />
-          종목 추가
+          종목 넣기
         </Link>
-      </div>
+      </header>
 
       {isPending ? (
         <div className={`${PANEL} h-60 motion-safe:animate-pulse`} aria-busy="true" aria-label="불러오는 중" />
@@ -47,10 +45,10 @@ export function MyScreen() {
           </button>
         </div>
       ) : (
-        <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-start lg:gap-5 lg:space-y-0">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start">
           <section aria-labelledby="holdings-title" className={PANEL}>
             <SectionTitle id="holdings-title" aside={`${data.holdings.length}종목`}>
-              보유
+              갖고 있는 종목
             </SectionTitle>
             {data.holdings.length ? (
               <ul className="mt-2 -mx-2">
@@ -60,14 +58,14 @@ export function MyScreen() {
               </ul>
             ) : (
               <p className="mt-3 text-[15px] leading-[1.5] text-text-secondary">
-                아직 보유 종목이 없어요. 종목을 추가하고 수량과 평단가를 넣으면 손절가까지 남은 거리를 매일 알려드려요.
+                아직 없어요. 종목을 넣고 몇 주를 얼마에 샀는지 적으면, AI들도 그 종목을 들고 있는지 매일 보여줘요.
               </p>
             )}
           </section>
 
           <section aria-labelledby="watch-title" className={PANEL}>
             <SectionTitle id="watch-title" aside={`${data.watchlist.length}종목`}>
-              관심
+              지켜보는 종목
             </SectionTitle>
             {data.watchlist.length ? (
               <ul className="mt-2 -mx-2">
@@ -77,12 +75,14 @@ export function MyScreen() {
               </ul>
             ) : (
               <p className="mt-3 text-[15px] leading-[1.5] text-text-secondary">
-                지켜보고 싶은 종목을 추가해 두세요. 진입 조건이 붙으면(Phase 5) 어디까지 통과했는지 보여드려요.
+                사기 전에 지켜볼 종목을 넣어 두세요. 어떤 AI가 사고파는지 볼 수 있어요.
               </p>
             )}
           </section>
         </div>
       )}
+
+      <TradeLog />
 
       <HoldingSheet target={sheet} onClose={() => setSheet(null)} />
       <StockInfoSheet target={info} onClose={() => setInfo(null)} />
@@ -108,7 +108,7 @@ function HoldingRow({ h, view, onOpen, onInfo }: { h: MyHolding; view: PriceView
   const status = stopStatus(h);
   return (
     <li className="flex items-center border-b border-border last:border-b-0">
-      <button type="button" onClick={onOpen} className="pressable flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-2 py-3 text-left hover:bg-surface">
+      <Link href={`/stocks/${encodeURIComponent(h.symbol)}`} className="pressable flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-2 py-3 text-left hover:bg-surface">
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             <span className="truncate text-[16px] font-medium">{displayName(h)}</span>
@@ -116,13 +116,15 @@ function HoldingRow({ h, view, onOpen, onInfo }: { h: MyHolding; view: PriceView
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-text-secondary">
             <span className="tabular-nums">
-              {h.shares}주, 평단 {money(h.avgCost, h.market)}
+              {h.shares}주, {money(h.avgCost, h.market)}에 삼
             </span>
             <span className={`rounded-full px-2 py-0.5 text-[12px] ${STOP_TONE_CLASS[status.tone]}`}>{status.text}</span>
           </span>
         </span>
         <PriceBlock view={view} showNote />
-        <ChevronRight size={18} className="shrink-0 text-text-muted" aria-hidden />
+      </Link>
+      <button type="button" onClick={onOpen} aria-label={`${displayName(h)} 내 기록 고치기`} title="몇 주를 얼마에 샀는지 고치기" className="pressable ml-1 grid size-11 shrink-0 place-items-center rounded-full text-text-muted hover:bg-surface hover:text-text">
+        <Pencil size={17} aria-hidden />
       </button>
       <InfoButton label={displayName(h)} onClick={onInfo} />
     </li>
@@ -135,11 +137,13 @@ function WatchRow({ w, view, onBuy, onInfo }: { w: MyWatchItem; view: PriceView;
     <li className="flex items-center gap-2 border-b border-border px-2 py-3 last:border-b-0">
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
-          <span className="truncate text-[16px] font-medium">{displayName(w)}</span>
+          <Link href={`/stocks/${encodeURIComponent(w.symbol)}`} className="truncate text-[16px] font-medium hover:underline">
+            {displayName(w)}
+          </Link>
           <span className="shrink-0 text-[13px] text-text-muted">{w.symbol}</span>
         </span>
-        <button type="button" onClick={onBuy} className="pressable mt-1 text-[13px] font-medium text-primary">
-          보유로 옮기기
+        <button type="button" onClick={onBuy} className="pressable mt-1 text-[13px] font-medium text-primary-text">
+          샀어요
         </button>
       </span>
       <PriceBlock view={view} showNote />

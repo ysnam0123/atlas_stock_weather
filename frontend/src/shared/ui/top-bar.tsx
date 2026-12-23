@@ -11,7 +11,7 @@ export function TopBar() {
         Atlas
       </Link>
       <div className="flex gap-2">
-        <Link href="/records" aria-label="매매 기록 추가" className={circle}>
+        <Link href="/my#records" aria-label="매매 기록 추가" className={circle}>
           <Plus size={20} strokeWidth={2} />
         </Link>
         <Link href="/search" aria-label="검색" className={circle}>

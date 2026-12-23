@@ -1,5 +1,5 @@
 import { HomeScreen } from "@/features/home/home-screen";
 
-export default function HomePage() {
+export default function TodayPage() {
   return <HomeScreen />;
 }

@@ -13,10 +13,14 @@ import { StockIntelKrJob } from './stock-intel-kr.job.js';
 import { StockIntelJob } from './stock-intel.job.js';
 import { SymbolsKrJob } from './symbols-kr.job.js';
 import { SymbolsWeeklyJob } from './symbols-weekly.job.js';
+import { CrewService } from '../crew/crew.service.js';
+import { MatrixJob } from '../crew/matrix.job.js';
+import { OwlJob } from '../crew/owl.job.js';
+import { ValueJob } from '../crew/value.job.js';
 import { MarketStoryJob } from '../story/market-story.job.js';
 
 @Module({
-  providers: [SkillRunnerService, MarketDailyJob, BackfillUptrendJob, SymbolsWeeklyJob, SymbolsKrJob, PricesService, AiDailyJob, EarningsCalendarJob, ClaudeService, CommentaryJob, StockIntelJob, StockIntelKrJob, KrxDailyJob, MarketDailyKrJob, MarketStoryJob],
-  exports: [MarketStoryJob, KrxDailyJob, MarketDailyKrJob, ClaudeService, SkillRunnerService, StockIntelJob, StockIntelKrJob, CommentaryJob, EarningsCalendarJob, MarketDailyJob, BackfillUptrendJob, SymbolsWeeklyJob, SymbolsKrJob, PricesService, AiDailyJob],
+  providers: [CrewService, MatrixJob, OwlJob, ValueJob, SkillRunnerService, MarketDailyJob, BackfillUptrendJob, SymbolsWeeklyJob, SymbolsKrJob, PricesService, AiDailyJob, EarningsCalendarJob, ClaudeService, CommentaryJob, StockIntelJob, StockIntelKrJob, KrxDailyJob, MarketDailyKrJob, MarketStoryJob],
+  exports: [CrewService, MatrixJob, OwlJob, MarketStoryJob, KrxDailyJob, MarketDailyKrJob, ClaudeService, SkillRunnerService, StockIntelJob, StockIntelKrJob, CommentaryJob, EarningsCalendarJob, MarketDailyJob, BackfillUptrendJob, SymbolsWeeklyJob, SymbolsKrJob, PricesService, AiDailyJob],
 })
 export class JobsModule {}

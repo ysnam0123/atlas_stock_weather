@@ -14,7 +14,7 @@ export interface Bar {
 }
 
 interface ChartResult {
-  meta?: { gmtoffset?: number; currentTradingPeriod?: { regular?: { start?: number; end?: number } } };
+  meta?: { gmtoffset?: number; regularMarketPrice?: number; regularMarketTime?: number; currentTradingPeriod?: { regular?: { start?: number; end?: number } } };
   timestamp?: number[];
   indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[]; volume?: (number | null)[] }[] };
 }
@@ -33,16 +33,23 @@ export function adaptYahooChart(json: unknown, now: Date = new Date()): Bar[] {
   const regular = result.meta?.currentTradingPeriod?.regular;
   const sessionOpen = regular?.start != null && regular.end != null && now.getTime() < regular.end * 1000;
 
+  const dateOf = (t: number) => new Date((t + offset) * 1000).toISOString().slice(0, 10);
+  // 장이 끝나고 다음 장이 열리기 전까지 야후는 마지막 봉의 종가 칸만 비워 둔다 (2026-12-23 확인).
+  // 그때는 meta의 정규장 마지막 가격이 그날 종가다. 이걸 안 쓰면 미국 일봉이 늘 하루 늦는다.
+  const lastDate = result.meta?.regularMarketTime != null ? dateOf(result.meta.regularMarketTime) : null;
+  const lastClose = result.meta?.regularMarketPrice;
+
   const bars: Bar[] = [];
   ts.forEach((t, i) => {
-    const [open, high, low, close, volume] = [q.open?.[i], q.high?.[i], q.low?.[i], q.close?.[i], q.volume?.[i]];
+    const [open, high, low, volume] = [q.open?.[i], q.high?.[i], q.low?.[i], q.volume?.[i]];
+    const close = q.close?.[i] ?? (i === ts.length - 1 && dateOf(t) === lastDate ? lastClose : null);
     if (open == null || high == null || low == null || close == null) return;
     if (sessionOpen && t >= regular!.start!) return;
     bars.push({
-      date: new Date((t + offset) * 1000).toISOString().slice(0, 10),
+      date: dateOf(t),
       open,
-      high,
-      low,
+      high: Math.max(high, close),
+      low: Math.min(low, close),
       close,
       volume: volume ?? 0,
     });

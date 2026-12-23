@@ -2,7 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useEffect } from "react";
-import { useMarketView } from "@/shared/store/market-view";
+import { useMarket } from "@/shared/store/market";
 
 let browserQueryClient: QueryClient | undefined;
 
@@ -23,9 +23,9 @@ function getQueryClient() {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
-  // 브라우저에 기억해 둔 시장 보기(전체·미국·한국)는 마운트 뒤에 불러온다 (서버 렌더와 어긋나지 않게)
+  // 브라우저에 기억해 둔 시장(한국 | 미국)는 마운트 뒤에 불러온다 (서버 렌더와 어긋나지 않게)
   useEffect(() => {
-    void useMarketView.persist.rehydrate();
+    void useMarket.persist.rehydrate();
   }, []);
   return <QueryClientProvider client={getQueryClient()}>{children}</QueryClientProvider>;
 }

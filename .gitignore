@@ -50,3 +50,6 @@ backups/
 
 # Prisma 생성 코드 (prisma generate로 다시 만든다)
 backend/src/generated/
+
+# 전 종목 일봉 묶음: KRX·야후 가격 자료라 커밋하지 않는다. matrix 작업이 다시 만든다
+data/matrix/
